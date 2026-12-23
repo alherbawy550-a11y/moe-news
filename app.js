@@ -1,8 +1,10 @@
 (function(){
+  document.documentElement.classList.add('js');
   var navLinks = Array.prototype.slice.call(document.querySelectorAll('.mainnav a'));
   var blocks = Array.prototype.slice.call(document.querySelectorAll('.block'));
   var layout = document.querySelector('.layout');
   var q = document.getElementById('q');
+  var qclear = document.getElementById('qclear');
 
   function setActive(el){ navLinks.forEach(function(a){a.classList.toggle('on', a===el);}); }
 
@@ -17,15 +19,12 @@
   navLinks.forEach(function(a){
     a.addEventListener('click', function(e){
       e.preventDefault();
-      setActive(a);
-      q.value = '';
+      setActive(a); q.value=''; if(qclear) qclear.hidden = true;
       filterCat(a.dataset.cat);
       if(a.dataset.cat!=='__all'){
         var t = document.querySelector('.block[data-cat="'+a.dataset.cat+'"]');
         if(t) t.scrollIntoView({behavior:'smooth', block:'start'});
-      } else {
-        window.scrollTo({top:0, behavior:'smooth'});
-      }
+      } else { window.scrollTo({top:0, behavior:'smooth'}); }
     });
   });
 
@@ -39,29 +38,28 @@
 
   q.addEventListener('input', function(){
     var v = q.value.trim();
+    if(qclear) qclear.hidden = !v;
     if(!v){
-      setActive(navLinks[0]);
-      filterCat('__all');
-      document.querySelectorAll('.card,.hero,.more-list li').forEach(function(c){c.classList.remove('hide');});
+      setActive(navLinks[0]); filterCat('__all');
+      document.querySelectorAll('.card,.slide,.more-list li').forEach(function(c){c.classList.remove('hide');});
       return;
     }
     layout.classList.add('hide');
     blocks.forEach(function(b){
-      var any = false;
+      var any=false;
       b.querySelectorAll('.card, .more-list li').forEach(function(c){
-        var hit = (c.dataset.title||'').indexOf(v) > -1;
-        c.classList.toggle('hide', !hit);
-        if(hit) any = true;
+        var hit=(c.dataset.title||'').indexOf(v)>-1;
+        c.classList.toggle('hide', !hit); if(hit) any=true;
       });
-      b.classList.remove('hide');
-      if(!any) b.classList.add('hide');
+      b.classList.remove('hide'); if(!any) b.classList.add('hide');
     });
   });
+  if(qclear) qclear.addEventListener('click', function(){ q.value=''; q.dispatchEvent(new Event('input')); q.focus(); });
 
   document.querySelectorAll('.share .copy').forEach(function(btn){
     btn.addEventListener('click', function(){
       var link = btn.dataset.link;
-      var done = function(){ var o = btn.textContent; btn.textContent='تم النسخ'; setTimeout(function(){btn.textContent=o;},1500); };
+      var done = function(){ var o=btn.textContent; btn.textContent='تم النسخ'; setTimeout(function(){btn.textContent=o;},1500); };
       if(navigator.clipboard) navigator.clipboard.writeText(link).then(done, done); else done();
     });
   });
@@ -71,8 +69,41 @@
     var el = navLinks.filter(function(a){ return a.dataset.cat && ('cat-'+a.dataset.cat)===h; })[0];
     if(el){ setActive(el); filterCat(el.dataset.cat); }
   }
-  window.addEventListener('hashchange', fromHash);
-  fromHash();
+  window.addEventListener('hashchange', fromHash); fromHash();
+
+  /* hero slider */
+  var slider = document.getElementById('slider');
+  if(slider){
+    var slides = Array.prototype.slice.call(slider.querySelectorAll('.slide'));
+    var dots = Array.prototype.slice.call(slider.querySelectorAll('.dot-btn'));
+    var cur = 0, timer = null;
+    function go(n){
+      cur = (n + slides.length) % slides.length;
+      slides.forEach(function(s,i){ s.classList.toggle('on', i===cur); });
+      dots.forEach(function(d,i){ d.classList.toggle('on', i===cur); });
+    }
+    function play(){ stop(); timer = setInterval(function(){ go(cur+1); }, 6500); }
+    function stop(){ if(timer){ clearInterval(timer); timer=null; } }
+    dots.forEach(function(d,i){ d.addEventListener('click', function(){ go(i); play(); }); });
+    var pv = slider.querySelector('.snav.prev'), nx = slider.querySelector('.snav.next');
+    if(pv) pv.addEventListener('click', function(){ go(cur-1); play(); });
+    if(nx) nx.addEventListener('click', function(){ go(cur+1); play(); });
+    slider.addEventListener('mouseenter', stop);
+    slider.addEventListener('mouseleave', play);
+    document.addEventListener('visibilitychange', function(){ document.hidden ? stop() : play(); });
+    go(0); play();
+  }
+
+  /* breaking ticker rotation */
+  var tks = Array.prototype.slice.call(document.querySelectorAll('.ticker .tk'));
+  if(tks.length > 1){
+    var ti = 0;
+    tks.forEach(function(t,i){ t.classList.toggle('on', i===0); });
+    setInterval(function(){
+      ti = (ti+1) % tks.length;
+      tks.forEach(function(t,i){ t.classList.toggle('on', i===ti); });
+    }, 5000);
+  }
 
   /* theme */
   var themeBtn = document.getElementById('themeBtn');
@@ -88,70 +119,69 @@
   });
   try{ applyTheme(localStorage.getItem('moe-theme') || 'light'); }catch(e){ applyTheme('light'); }
 
-  /* saved stories */
-  var savedBox = document.getElementById('savedBox'), savedList = document.getElementById('savedList'),
-      savedBtn = document.getElementById('savedBtn'), savedCount = document.getElementById('savedCount');
+  /* saved */
+  var savedBox=document.getElementById('savedBox'), savedList=document.getElementById('savedList'),
+      savedBtn=document.getElementById('savedBtn'), savedCount=document.getElementById('savedCount');
   function getSaved(){ try{ return JSON.parse(localStorage.getItem('moe-saved')||'[]'); }catch(e){ return []; } }
   function setSaved(v){ try{ localStorage.setItem('moe-saved', JSON.stringify(v)); }catch(e){} }
   function paintSaved(){
     var items = getSaved();
     savedCount.textContent = items.length;
-    savedList.innerHTML = items.length ? '' : '<li>مفيش أخبار محفوظة لسه. دوس على النجمة في أي خبر.</li>';
+    savedCount.style.display = items.length ? 'block' : 'none';
+    savedList.innerHTML = items.length ? '' : '<li class="empty">مفيش أخبار محفوظة لسه. دوس على علامة الحفظ في أي خبر.</li>';
     items.forEach(function(it){
-      var li = document.createElement('li');
-      li.innerHTML = '<a href="'+it.link+'" target="_blank" rel="noopener">'+it.title+'</a>' +
-                     '<span class="meta"><span>'+it.source+'</span></span>';
-      var rm = document.createElement('button');
-      rm.className='rm'; rm.textContent='حذف';
+      var li=document.createElement('li');
+      li.innerHTML='<a href="'+it.link+'" target="_blank" rel="noopener">'+it.title+'</a><span class="meta"><span>'+it.source+'</span></span>';
+      var rm=document.createElement('button'); rm.className='rm'; rm.textContent='حذف';
       rm.addEventListener('click', function(){
-        setSaved(getSaved().filter(function(x){return x.link!==it.link;}));
-        paintSaved(); syncStars();
+        setSaved(getSaved().filter(function(x){return x.link!==it.link;})); paintSaved(); syncStars();
       });
-      li.appendChild(rm);
-      savedList.appendChild(li);
+      li.appendChild(rm); savedList.appendChild(li);
     });
   }
   function syncStars(){
-    var links = getSaved().map(function(x){return x.link;});
+    var links=getSaved().map(function(x){return x.link;});
     document.querySelectorAll('.save').forEach(function(b){
-      var on = links.indexOf(b.dataset.link) > -1;
+      var on=links.indexOf(b.dataset.link)>-1;
       b.classList.toggle('on', on);
-      var p = b.querySelector('path');
-      if(p){ p.setAttribute('fill', on ? 'currentColor' : 'none'); }
+      var p=b.querySelector('path'); if(p) p.setAttribute('fill', on?'currentColor':'none');
     });
   }
   document.querySelectorAll('.save').forEach(function(b){
     b.addEventListener('click', function(e){
       e.preventDefault(); e.stopPropagation();
-      var items = getSaved().filter(function(x){return x.link!==b.dataset.link;});
-      if(items.length === getSaved().length){
-        items.push({link:b.dataset.link, title:b.dataset.title, source:b.dataset.source});
-      }
+      var items=getSaved().filter(function(x){return x.link!==b.dataset.link;});
+      if(items.length===getSaved().length){ items.push({link:b.dataset.link,title:b.dataset.title,source:b.dataset.source}); }
       setSaved(items); paintSaved(); syncStars();
     });
   });
   savedBtn.addEventListener('click', function(){
-    document.querySelectorAll('.block').forEach(function(b){ b.classList.add('hide'); });
-    layout.classList.add('hide');
-    savedBox.classList.remove('hide');
-    paintSaved();
+    document.querySelectorAll('.block').forEach(function(b){b.classList.add('hide');});
+    layout.classList.add('hide'); savedBox.classList.remove('hide'); paintSaved();
     savedBox.scrollIntoView({behavior:'smooth', block:'start'});
   });
   document.getElementById('closeSaved').addEventListener('click', function(){
-    savedBox.classList.add('hide');
-    setActive(navLinks[0]); filterCat('__all');
+    savedBox.classList.add('hide'); setActive(navLinks[0]); filterCat('__all');
     window.scrollTo({top:0, behavior:'smooth'});
   });
   paintSaved(); syncStars();
 
-  /* reading progress */
-  var prog = document.getElementById('prog');
-  window.addEventListener('scroll', function(){
-    var h = document.documentElement.scrollHeight - window.innerHeight;
-    prog.style.width = (h > 0 ? (window.scrollY / h) * 100 : 0) + '%';
-  });
+  /* reveal on scroll */
+  if('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, {rootMargin:'0px 0px -60px 0px', threshold:0.05});
+    document.querySelectorAll('.rv').forEach(function(el){ io.observe(el); });
+  } else {
+    document.querySelectorAll('.rv').forEach(function(el){ el.classList.add('in'); });
+  }
 
-  var tt = document.getElementById('toTop');
-  window.addEventListener('scroll', function(){ tt.classList.toggle('show', window.scrollY > 600); });
+  /* reading progress + back to top */
+  var prog=document.getElementById('prog'), tt=document.getElementById('toTop');
+  window.addEventListener('scroll', function(){
+    var h=document.documentElement.scrollHeight-window.innerHeight;
+    prog.style.width=(h>0?(window.scrollY/h)*100:0)+'%';
+    tt.classList.toggle('show', window.scrollY>700);
+  }, {passive:true});
   tt.addEventListener('click', function(){ window.scrollTo({top:0,behavior:'smooth'}); });
 })();
