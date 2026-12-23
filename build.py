@@ -311,7 +311,7 @@ APP_JS = r"""(function(){
   themeBtn.addEventListener('click', function(){
     applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   });
-  try{ applyTheme(localStorage.getItem('moe-theme') || 'light'); }catch(e){ applyTheme('light'); }
+  try{ applyTheme(localStorage.getItem('moe-theme') || 'dark'); }catch(e){ applyTheme('dark'); }
 
   /* saved */
   var savedBox=document.getElementById('savedBox'), savedList=document.getElementById('savedList'),
@@ -664,7 +664,7 @@ def main():
     nav = "".join('<a href="#cat-%s" data-cat="%s">%s</a>' % (esc(n), esc(n), esc(n)) for n, _c, _k in CATS)
 
     doc = f"""<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
