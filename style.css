@@ -237,4 +237,31 @@ footer .copy b{color:#fff}
   .block-head{margin:34px 0 18px}
 }
 
+/* ---------- hot topics ---------- */
+.topics{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:20px 0 0}
+.topics .tl{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.2px;flex:0 0 auto}
+.chip{
+  border:1px solid var(--line);background:var(--bg);color:var(--ink2);border-radius:999px;
+  padding:6px 14px;font-size:12.5px;font-weight:600;cursor:pointer;transition:.16s var(--ease);font-family:inherit;
+}
+.chip:hover{border-color:var(--accent);color:var(--accent);transform:translateY(-1px)}
+
+/* ---------- new badge ---------- */
+.new{
+  display:inline-block;background:var(--accent);color:#fff;font-size:10px;font-weight:800;
+  padding:2px 8px;border-radius:5px;margin-inline-end:8px;letter-spacing:.2px;
+  animation:newpulse 2.4s ease-in-out infinite;vertical-align:middle;
+}
+@keyframes newpulse{0%,100%{opacity:1}50%{opacity:.55}}
+
+/* ---------- share icons ---------- */
+.share a.si,.share button.si{
+  width:30px;height:30px;padding:0;border-radius:50%;display:grid;place-items:center;
+  border:1px solid var(--line);background:var(--bg);color:var(--muted);cursor:pointer;transition:.16s var(--ease);
+}
+.share a.si:hover,.share button.si:hover{color:#fff;background:var(--accent);border-color:var(--accent)}
+.slide .share a.si,.slide .share button.si{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.28);color:#fff}
+.slide .share a.si:hover,.slide .share button.si:hover{background:var(--accent);border-color:var(--accent)}
+@media(prefers-reduced-motion:reduce){.new{animation:none}}
+
 .nores{padding:54px 20px;text-align:center;color:var(--muted);font-size:19px;font-weight:700}
