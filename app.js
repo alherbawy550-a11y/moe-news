@@ -84,9 +84,18 @@
   }
   window.addEventListener('hashchange', fromHash); fromHash();
 
+  /* hot topics */
+  document.querySelectorAll('.chip').forEach(function(c){
+    c.addEventListener('click', function(){
+      q.value = c.dataset.q; q.dispatchEvent(new Event('input'));
+      window.scrollTo({top:0, behavior:'smooth'});
+    });
+  });
+
   /* hero slider */
   var slider = document.getElementById('slider');
-  if(slider){
+  function initSlider(){
+    if(!slider) return;
     var slides = Array.prototype.slice.call(slider.querySelectorAll('.slide'));
     var dots = Array.prototype.slice.call(slider.querySelectorAll('.dot-btn'));
     var cur = 0, timer = null;
@@ -106,6 +115,34 @@
     document.addEventListener('visibilitychange', function(){ document.hidden ? stop() : play(); });
     go(0); play();
   }
+
+  /* owner overrides (overrides.json, written from /admin.html) */
+  function applyOverrides(o){
+    if(!o) return;
+    (o.hidden || []).forEach(function(u){
+      document.querySelectorAll('[data-url]').forEach(function(n){ if(n.dataset.url === u) n.remove(); });
+    });
+    if(o.pinned && o.pinned.length && slider){
+      var order = o.pinned;
+      var sl = Array.prototype.slice.call(slider.querySelectorAll('.slide'));
+      sl.sort(function(a,b){
+        var ia = order.indexOf(a.dataset.url), ib = order.indexOf(b.dataset.url);
+        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+      });
+      var dots = slider.querySelector('.dots');
+      sl.forEach(function(n){ slider.insertBefore(n, dots); n.classList.remove('on'); });
+      if(sl[0]) sl[0].classList.add('on');
+    }
+    if(o.breaking && o.breaking.length){
+      var tk = document.querySelectorAll('.ticker .tk');
+      for(var i=0;i<tk.length;i++){ if(o.breaking[i]) tk[i].textContent = o.breaking[i]; }
+    }
+  }
+  if(window.fetch){
+    fetch('overrides.json', {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(o){ applyOverrides(o); initSlider(); })
+      .catch(function(){ initSlider(); });
+  } else { initSlider(); }
 
   /* breaking ticker rotation */
   var tks = Array.prototype.slice.call(document.querySelectorAll('.ticker .tk'));
