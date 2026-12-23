@@ -1,143 +1,97 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Fetch the latest Ministry of Education news.
+"""Collect Egyptian Ministry of Education news with images (Bing News RSS)."""
+import urllib.parse, urllib.request, subprocess, json, os, re, html
 
-Primary source: Google News RSS (Egypt / Arabic), retried with backoff because
-datacenter IPs (GitHub Actions) are often rate-limited with HTTP 429.
-Fallback source: Bing News RSS.
-The job never fails on a network problem, and feed.xml is only replaced when
-real items were collected, so a bad fetch can never blank the site.
-"""
-import os
-import random
-import re
-import sys
-import time
-import urllib.parse
-import urllib.request
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "news.json")
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
 QUERIES = [
-    '"وزارة التربية والتعليم"',
-    '"وزير التربية والتعليم"',
-    '"التعليم" امتحانات',
+    "وزارة التربية والتعليم", "وزير التربية والتعليم", "امتحانات نصف العام",
+    "الثانوية العامة", "البكالوريا", "مسابقة المعلمين", "تعليم القاهرة",
+    "مصروفات المدارس الخاصة", "امتحان البرمجة أولى ثانوي", "تعليم الجيزة",
+    "التعليم الفني", "الشهادة الإعدادية", "رياض الأطفال", "المدارس الدولية",
+    "نتيجة الشهادة الثانوية", "جدول امتحانات", "تعليم الإسكندرية", "التربية الخاصة",
+    "مدارس المتفوقين", "الأزهر التعليم", "التعليم الأساسي", "غياب الطلاب",
+    "تطوير المناهج", "المعلمون المساعدون", "الأنشطة المدرسية", "إجازة نصف العام",
 ]
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "feed.xml")
+# Egyptian outlets we keep (matched against the RSS <News:Source> and the link domain)
+EG_SOURCES = [
+    "المصري اليوم", "اليوم السابع", "صدى البلد", "الوطن", "القاهرة 24", "مصراوي", "مبتدا",
+    "بوابة الشروق", "الشروق", "بوابة الوفد", "الوفد", "الدستور", "أخبار اليوم", "اخبار اليوم",
+    "تحيا مصر", "دار المعارف", "فيتو", "كشكول", "السبورة", "صوت الأمة", "بوابة الغد",
+    "المصدر", "الأخبار المسائي", "الحق والضلال", "الهيئة الوطنية للإعلام", "الشروق نيوز",
+]
+EG_DOMAINS = [
+    "youm7.com", "almasryalyoum.com", "elbalad.news", "elwatannews.com", "cairo24.com",
+    "masrawy.com", "mobtada.com", "shorouknews.com", "alwafd.news", "dostor.org",
+    "akhbarelyom.com", "tahiamasr.com", "darelmaref.com", "vetogate.com", "soutalomma.com",
+    "egypttelegraph.com", "nafeza2world.com", "filgamaa.com", "youlyou.com", "mshireb.com",
+    "elzmannews.com", "kashkool.net", "roayahnews.com", "enterpriseam.com",
+]
+TOPIC = ["تعليم", "مدرس", "طالب", "طلاب", "امتحان", "معلم", "التربية", "الثانوية",
+         "البكالوريا", "ابتدائي", "إعدادي", "ابتدائى", "اعدادى", "مناهج", "الجامعة"]
 
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-HEADERS = {
-    "User-Agent": UA,
-    "Accept": "application/rss+xml,application/xml,text/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "ar,en;q=0.8",
-}
+def fetch(q):
+    url = ("https://www.bing.com/news/search?q=" + urllib.parse.quote(q)
+           + "&format=RSS&setlang=ar&cc=EG&qft=sortbydate%3d%221%22")
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read().decode("utf-8", "replace")
+    except Exception:
+        return ""
 
-WAITS = (4, 12, 30)
-
-
-def get(url, attempts=3):
-    """Return the body, or None. Retries transient errors with backoff."""
-    last = None
-    for i in range(attempts):
-        try:
-            req = urllib.request.Request(url, headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=25) as r:
-                return r.read().decode("utf-8", "replace")
-        except Exception as e:  # noqa: BLE001 - any network error is retried
-            last = e
-            code = getattr(e, "code", None)
-            print("attempt %d failed for %s: %s %s"
-                  % (i + 1, url.split("?")[0], type(e).__name__, code or ""),
-                  file=sys.stderr)
-            if code in (400, 401, 403, 404):
-                break
-            if i < attempts - 1:
-                time.sleep(WAITS[min(i, len(WAITS) - 1)] + random.random() * 3)
-    print("giving up on %s (%s)" % (url.split("?")[0], last), file=sys.stderr)
-    return None
-
-
-def split_items(xml):
-    out = []
-    for chunk in xml.split("<item>")[1:]:
-        body = chunk.split("</item>", 1)[0]
-        if "<title>" in body and "<link>" in body:
-            out.append("<item>" + body + "</item>")
-    return out
-
-
-def google_items():
-    items = []
-    for q in QUERIES:
-        url = ("https://news.google.com/rss/search?q=" + urllib.parse.quote(q)
-               + "&hl=ar&gl=EG&ceid=EG:ar")
-        xml = get(url)
-        if xml:
-            got = split_items(xml)
-            print("google %s -> %d" % (q, len(got)), file=sys.stderr)
-            items.extend(got)
-        time.sleep(1.5 + random.random() * 2)
-    return items
-
-
-def bing_items():
-    items = []
-    for q in QUERIES:
-        url = ("https://www.bing.com/news/search?q=" + urllib.parse.quote(q)
-               + "&format=RSS&setlang=ar&cc=EG")
-        xml = get(url, attempts=2)
-        if not xml:
-            continue
-        got = split_items(xml)
-        for raw in got:
-            title = re.search(r"<title>(.*?)</title>", raw, re.S)
-            if not title:
-                continue
-            t = title.group(1).strip()
-            m = re.match(r"^(.*)\s+-\s+([^-]{2,40})$", t)
-            if m:
-                t, src = m.group(1).strip(), m.group(2).strip()
-                raw = raw.replace(title.group(1), t, 1)
-                if "<source>" not in raw:
-                    raw = raw.replace("</item>",
-                                      "<source>%s</source></item>" % src, 1)
-            items.append(raw)
-        print("bing %s -> %d" % (q, len(got)), file=sys.stderr)
-        time.sleep(1 + random.random())
-    return items
-
+def real_link(bing):
+    m = re.search(r"[?&]url=([^&]+)", html.unescape(bing))
+    return urllib.parse.unquote(m.group(1)) if m else ""
 
 def main():
-    items = google_items()
-    source = "google"
-    if len(items) < 8:
-        extra = bing_items()
-        if len(extra) > len(items):
-            items, source = extra, "bing"
-        else:
-            items.extend(extra)
-    # drop exact duplicate links
-    seen, unique = set(), []
-    for it in items:
-        link = re.search(r"<link>(.*?)</link>", it, re.S)
-        key = (link.group(1).strip() if link else it[:80])
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(it)
-
-    if len(unique) < 5:
-        print("only %d items, keeping the current feed.xml untouched"
-              % len(unique), file=sys.stderr)
-        return 0
-
-    merged = ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0">'
-              "<channel><title>moe</title>" + "".join(unique) + "</channel></rss>")
-    with open(OUT, "w", encoding="utf-8") as f:
-        f.write(merged)
-    print("saved %s with %d items (source: %s)" % (OUT, len(unique), source))
-    return 0
-
+    seen, rows = set(), []
+    for q in QUERIES:
+        xml = fetch(q)
+        for it in re.findall(r"<item>(.*?)</item>", xml, re.S):
+            t = re.search(r"<title>(.*?)</title>", it, re.S)
+            if not t:
+                continue
+            title = html.unescape(t.group(1)).strip()
+            src = re.search(r"<News:Source>(.*?)</News:Source>", it)
+            source = html.unescape(src.group(1)).strip() if src else ""
+            lm = re.search(r"<link>(.*?)</link>", it, re.S)
+            if not lm:
+                continue
+            link = real_link(html.unescape(lm.group(1)))
+            desc = re.search(r"<description>(.*?)</description>", it, re.S)
+            desc = html.unescape(desc.group(1)).strip() if desc else ""
+            pub = re.search(r"<pubDate>(.*?)</pubDate>", it)
+            img = re.search(r"<News:Image>(.*?)</News:Image>", it)
+            img = html.unescape(img.group(1)) if img else ""
+            key = re.sub(r"\W+", "", title)[:60]
+            if key in seen or not title:
+                continue
+            domain = urllib.parse.urlparse(link).netloc.lower()
+            eg = any(s in source for s in EG_SOURCES) or any(d in domain for d in EG_DOMAINS)
+            if not eg:
+                continue
+            if not any(k in title for k in TOPIC):
+                continue
+            if not any(k in title for k in ["تعليم", "مدرس", "طالب", "طلاب", "امتحان", "معلم",
+                                            "التربية", "الثانوية", "البكالوريا", "ابتدائي",
+                                            "إعدادي", "ابتدائى", "اعدادى", "مناهج"]):
+                continue
+            seen.add(key)
+            rows.append({"title": title, "source": source or domain, "link": link,
+                         "excerpt": desc, "pub": pub.group(1) if pub else "", "image": img})
+    if len(rows) < 5:
+        print("only %d items collected, keeping the current news.json" % len(rows))
+        return
+    tmp = OUT + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, OUT)
+    print("items:", len(rows), "with image:", sum(1 for r in rows if r["image"]))
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
