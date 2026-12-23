@@ -180,6 +180,7 @@ APP_JS = r"""(function(){
     if(!v){
       setActive(navLinks[0]); filterCat('__all');
       document.querySelectorAll('.card,.slide,.more-list li').forEach(function(c){c.classList.remove('hide');});
+      document.querySelectorAll('.grid4').forEach(function(g){g.classList.remove('hide');});
       var nr0=document.getElementById('noRes'); if(nr0) nr0.classList.add('hide');
       return;
     }
@@ -191,11 +192,18 @@ APP_JS = r"""(function(){
     layout.classList.toggle('hide', topHits===0);
     var totalHits=topHits;
     blocks.forEach(function(b){
+      var cat=b.dataset.cat||'';
+      var catMatch = cat.length>2 && (cat.indexOf(v)>-1 || v.indexOf(cat)>-1);
       var any=false;
       b.querySelectorAll('.card, .more-list li').forEach(function(c){
-        var hit=(c.dataset.title||'').indexOf(v)>-1;
+        var hit=catMatch || (c.dataset.title||'').indexOf(v)>-1;
         c.classList.toggle('hide', !hit); if(hit) any=true;
       });
+      var grid=b.querySelector('.grid4');
+      if(grid){
+        var gridCards=Array.prototype.slice.call(grid.querySelectorAll('.card'));
+        grid.classList.toggle('hide', !gridCards.some(function(c){ return !c.classList.contains('hide'); }));
+      }
       b.classList.remove('hide'); if(!any) b.classList.add('hide');
       if(any) totalHits++;
     });
