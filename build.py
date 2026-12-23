@@ -127,6 +127,10 @@ APP_JS = r"""(function(){
       e.preventDefault();
       setActive(a); q.value=''; if(qclear) qclear.hidden = true;
       filterCat(a.dataset.cat);
+      try{
+        if(a.dataset.cat!=='__all'){ history.replaceState(null,'','#cat-'+encodeURIComponent(a.dataset.cat)); }
+        else { history.replaceState(null,'',location.pathname+location.search); }
+      }catch(err){}
       if(a.dataset.cat!=='__all'){
         var t = document.querySelector('.block[data-cat="'+a.dataset.cat+'"]');
         if(t) t.scrollIntoView({behavior:'smooth', block:'start'});
@@ -148,9 +152,16 @@ APP_JS = r"""(function(){
     if(!v){
       setActive(navLinks[0]); filterCat('__all');
       document.querySelectorAll('.card,.slide,.more-list li').forEach(function(c){c.classList.remove('hide');});
+      var nr0=document.getElementById('noRes'); if(nr0) nr0.classList.add('hide');
       return;
     }
-    layout.classList.add('hide');
+    var topHits=0;
+    document.querySelectorAll('.layout .slide, .layout .card, .layout .most li').forEach(function(c){
+      var hit=(c.dataset.title||'').indexOf(v)>-1;
+      c.classList.toggle('hide', !hit); if(hit) topHits++;
+    });
+    layout.classList.toggle('hide', topHits===0);
+    var totalHits=topHits;
     blocks.forEach(function(b){
       var any=false;
       b.querySelectorAll('.card, .more-list li').forEach(function(c){
@@ -158,7 +169,9 @@ APP_JS = r"""(function(){
         c.classList.toggle('hide', !hit); if(hit) any=true;
       });
       b.classList.remove('hide'); if(!any) b.classList.add('hide');
+      if(any) totalHits++;
     });
+    var nr=document.getElementById('noRes'); if(nr) nr.classList.toggle('hide', totalHits>0);
   });
   if(qclear) qclear.addEventListener('click', function(){ q.value=''; q.dispatchEvent(new Event('input')); q.focus(); });
 
@@ -427,6 +440,7 @@ def main():
       <div class="credit">برعاية وتطوير: <b>{CREDIT}</b></div></div>
     </aside>
   </div>
+  <div class="nores hide" id="noRes">مفيش نتائج للبحث ده</div>
   {blocks}
   <section class="block hide" id="savedBox" data-cat="__saved">
     <div class="block-head" style="--c:#d6202b"><h2>المحفوظات</h2><button class="tool-btn" id="closeSaved" type="button">رجوع</button></div>
