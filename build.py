@@ -181,6 +181,7 @@ APP_JS = r"""(function(){
       setActive(navLinks[0]); filterCat('__all');
       document.querySelectorAll('.card,.slide,.more-list li').forEach(function(c){c.classList.remove('hide');});
       document.querySelectorAll('.grid4').forEach(function(g){g.classList.remove('hide');});
+      document.querySelectorAll('.block').forEach(function(b){b.classList.remove('open');});
       var nr0=document.getElementById('noRes'); if(nr0) nr0.classList.add('hide');
       return;
     }
@@ -205,6 +206,7 @@ APP_JS = r"""(function(){
         grid.classList.toggle('hide', !gridCards.some(function(c){ return !c.classList.contains('hide'); }));
       }
       b.classList.remove('hide'); if(!any) b.classList.add('hide');
+      b.classList.toggle('open', any);
       if(any) totalHits++;
     });
     var nr=document.getElementById('noRes'); if(nr) nr.classList.toggle('hide', totalHits>0);
