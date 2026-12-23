@@ -34,6 +34,21 @@ EG_DOMAINS = [
 TOPIC = ["تعليم", "مدرس", "طالب", "طلاب", "امتحان", "معلم", "التربية", "الثانوية",
          "البكالوريا", "ابتدائي", "إعدادي", "ابتدائى", "اعدادى", "مناهج", "الجامعة"]
 
+# A ministry news site never carries crime, accident or court stories.
+BLOCK_RE = re.compile(
+    r"(?<![\w])(?:ال)?(?:"
+    r"جريم|قتل|اعتداء|حادث|وفاة|وفيات|مصرع|ضبط|حبس|تحرش|جثة|جثث|انتحار|مشاجر|سرق"
+    r")\w*")
+
+# A real education keyword has to be in the title, not just any loose substring.
+EDU = ["تعليم", "مدرسة", "مدارس", "مدرسه", "طالب", "طلاب", "امتحان", "امتحانات",
+       "معلم", "معلمين", "وزارة التربية", "التربية والتعليم", "الثانوية", "البكالوريا",
+       "ابتدائي", "ابتدائى", "إعدادي", "اعدادى", "مناهج", "جامعة", "الأزهر", "رياض أطفال"]
+
+def plain(s):
+    """Drop Arabic diacritics and tatweel so matching is not fooled by them."""
+    return re.sub(r"[\u064B-\u0652\u0640\u0670]", "", s or "")
+
 def fetch(q):
     url = ("https://www.bing.com/news/search?q=" + urllib.parse.quote(q)
            + "&format=RSS&setlang=ar&cc=EG&qft=sortbydate%3d%221%22")
@@ -50,6 +65,7 @@ def real_link(bing):
 
 def main():
     seen, rows = set(), []
+    dropped_blocked = dropped_topic = dropped_foreign = 0
     for q in QUERIES:
         xml = fetch(q)
         for it in re.findall(r"<item>(.*?)</item>", xml, re.S):
@@ -72,14 +88,17 @@ def main():
             if key in seen or not title:
                 continue
             domain = urllib.parse.urlparse(link).netloc.lower()
-            eg = any(s in source for s in EG_SOURCES) or any(d in domain for d in EG_DOMAINS)
+            eg = (any(s in source for s in EG_SOURCES)
+                  or any(d in domain for d in EG_DOMAINS))
             if not eg:
+                dropped_foreign += 1
                 continue
-            if not any(k in title for k in TOPIC):
+            clean_title = plain(title)
+            if BLOCK_RE.search(clean_title):
+                dropped_blocked += 1
                 continue
-            if not any(k in title for k in ["تعليم", "مدرس", "طالب", "طلاب", "امتحان", "معلم",
-                                            "التربية", "الثانوية", "البكالوريا", "ابتدائي",
-                                            "إعدادي", "ابتدائى", "اعدادى", "مناهج"]):
+            if not any(k in clean_title for k in EDU):
+                dropped_topic += 1
                 continue
             seen.add(key)
             rows.append({"title": title, "source": source or domain, "link": link,
@@ -91,7 +110,9 @@ def main():
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False, indent=1)
     os.replace(tmp, OUT)
-    print("items:", len(rows), "with image:", sum(1 for r in rows if r["image"]))
+    print("items:", len(rows), "with image:", sum(1 for r in rows if r["image"]),
+          "| dropped: blocked=%d off-topic=%d foreign=%d"
+          % (dropped_blocked, dropped_topic, dropped_foreign))
 
 if __name__ == "__main__":
     main()
