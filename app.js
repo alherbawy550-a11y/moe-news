@@ -78,8 +78,9 @@
   var themeBtn = document.getElementById('themeBtn');
   function applyTheme(t){
     document.documentElement.setAttribute('data-theme', t);
-    themeBtn.textContent = t === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي';
     themeBtn.classList.toggle('on', t === 'dark');
+    themeBtn.setAttribute('aria-label', t === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي');
+    themeBtn.setAttribute('title', t === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي');
     try{ localStorage.setItem('moe-theme', t); }catch(e){}
   }
   themeBtn.addEventListener('click', function(){
@@ -115,7 +116,8 @@
     document.querySelectorAll('.save').forEach(function(b){
       var on = links.indexOf(b.dataset.link) > -1;
       b.classList.toggle('on', on);
-      b.style.background = on ? '#ffd166' : '';
+      var p = b.querySelector('path');
+      if(p){ p.setAttribute('fill', on ? 'currentColor' : 'none'); }
     });
   }
   document.querySelectorAll('.save').forEach(function(b){
