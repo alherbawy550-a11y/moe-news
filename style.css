@@ -402,5 +402,6 @@ footer{background:#070810;border-top:1px solid var(--line);color:var(--muted)}
 [data-theme="light"] .share a.si:hover,[data-theme="light"] .share button.si:hover{background:var(--grad);border-color:transparent;color:#fff}
 [data-theme="light"] .layout{grid-template-columns:1fr 320px!important}
 
-/* mobile guard must stay last: theme-light.css also sets .layout with !important */
-@media(max-width:1040px){.layout{grid-template-columns:1fr!important}}
+/* mobile guard must stay last and outrank both !important .layout rules:
+   override-b uses .layout (0,1,0) and theme-light uses [data-theme="light"] .layout (0,2,0) */
+@media(max-width:1040px){html[data-theme] .layout{grid-template-columns:1fr!important}}
