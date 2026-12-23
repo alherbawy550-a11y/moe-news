@@ -1,221 +1,253 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Build a static Arabic news site for the Egyptian Ministry of Education."""
-import xml.etree.ElementTree as ET
-import html, re, os, datetime, unicodedata
+"""Build the Arabic education news portal from news.json."""
+import json, os, re, html, datetime
 from email.utils import parsedate_to_datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FEED = os.path.join(HERE, "feed.xml")
-OUT = HERE
 CAIRO = datetime.timezone(datetime.timedelta(hours=2))
+AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس",
+             "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
 
 CATS = [
-    ("امتحانات", ["امتحان", "امتحانات", "الفرصة الثانية", "نتيجة", "نتائج", "تصحيح", "لجان"]),
-    ("المعلمون والوظائف", ["معلم", "معلمين", "المعلمين", "مسابقة", "تعيين", "وظائف", "تثبيت", "تدريبات", "مساعد", "المديريات", "كادر"]),
-    ("البكالوريا والثانوية", ["بكالوريا", "الثانوية", "ثانوي", "أولى ثانوى", "الإعدادية"]),
-    ("مدارس ومصروفات", ["مدارس", "مصروفات", "خاصة", "دولية", "رياض أطفال", "كتاب", "كتب"]),
-    ("قرارات وبيانات", ["قرار", "قرارات", "بيان", "تعليمات", "وزير"]),
-    ("أنشطة وفعاليات", ["فعاليات", "احتفالية", "ملتقى", "أنشطة", "تكريم", "معرض", "يوم"]),
+    ("امتحانات", "#c8102e", ["امتحان", "امتحانات", "نتيجة", "نتائج", "جدول", "لجان", "تصحيح", "الفرصة الثانية", "درجات"]),
+    ("المعلمون والوظائف", "#0b6b4f", ["معلم", "معلمين", "المعلمين", "مسابقة", "تعيين", "وظائف", "تثبيت", "مساعد", "كادر", "الأزهر"]),
+    ("البكالوريا والثانوية", "#7a4bd0", ["بكالوريا", "الثانوية", "ثانوي", "ثانوى", "الإعدادية", "اعدادية", "الشهادة"]),
+    ("مدارس ومصروفات", "#c47c00", ["مدارس", "مدرسة", "مصروفات", "خاصة", "دولية", "رياض أطفال", "كتب", "أنشطة"]),
+    ("قرارات وبيانات", "#0f4c81", ["قرار", "قرارات", "بيان", "تعليمات", "وزير", "الوزارة"]),
+    ("أنشطة وفعاليات", "#a3316b", ["فعاليات", "احتفالية", "ملتقى", "تكريم", "معرض", "مسابقة أوائل", "يوم"]),
 ]
-SKIP_SOURCES = {"facebook"}
-AR_DAYS = ["الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","الأحد"]
-AR_MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"]
 
 def fmt_ar(dt):
-    return f"{AR_DAYS[dt.weekday()]} {dt.day} {AR_MONTHS[dt.month-1]} {dt.year}"
+    return f"{AR_DAYS[dt.weekday()]} {dt.day} {AR_MONTHS[dt.month - 1]} {dt.year}"
 
 def fmt_time_ar(dt):
-    h = dt.strftime("%I:%M %p").replace("AM", "ص").replace("PM", "م")
-    return h.lstrip("0")
+    return dt.strftime("%I:%M %p").replace("AM", "ص").replace("PM", "م").lstrip("0")
 
-def clean_title(t, src):
-    t = html.unescape(t or "").strip()
-    for suffix in (f" - {src}", f" | {src}", f" -{src}"):
-        if src and t.endswith(suffix):
-            t = t[: -len(suffix)]
-    t = re.sub(r"https?://\S+", "", t)
-    t = re.sub(r"\s*\|\s*(صور|فيديو)\s*$", "", t)
-    return re.sub(r"\s+", " ", t).strip(" -|")
-
-def norm(t):
-    t = unicodedata.normalize("NFKD", t)
-    t = re.sub(r"[^\w\s]", " ", t)
-    return [w for w in t.split() if len(w) > 2]
-
-def similar(a, b):
-    A, B = set(norm(a)), set(norm(b))
-    if not A or not B:
-        return False
-    return len(A & B) / min(len(A), len(B)) > 0.62
-
-def categorize(title):
-    for name, keys in CATS:
-        if any(k in title for k in keys):
-            return name
-    return "أخبار الوزارة"
-
-def when(dt):
+def rel(dt):
     now = datetime.datetime.now(datetime.timezone.utc)
     mins = (now - dt).total_seconds() / 60
     if mins < 60:
         return f"قبل {max(1, int(mins))} دقيقة"
-    if mins < 60 * 12:
+    if mins < 720:
         return f"قبل {int(mins // 60)} ساعة"
-    local = dt.astimezone(CAIRO)
+    loc = dt.astimezone(CAIRO)
     today = now.astimezone(CAIRO).date()
-    if local.date() == today:
-        return "اليوم " + fmt_time_ar(local)
-    if (today - local.date()).days == 1:
-        return "أمس"
-    return local.strftime("%d/%m/%Y")
+    if loc.date() == today:
+        return "اليوم " + fmt_time_ar(loc)
+    if (today - loc.date()).days == 1:
+        return "أمس " + fmt_time_ar(loc)
+    return loc.strftime("%d/%m/%Y")
+
+def categorize(t):
+    for name, _c, keys in CATS:
+        if any(k in t for k in keys):
+            return name
+    return "أخبار الوزارة"
+
+def img_url(u):
+    if not u:
+        return ""
+    u = u.replace("http://", "https://")
+    if "w=" not in u:
+        u += "&w=640&h=360&c=14"
+    return u
+
+def esc(s):
+    return html.escape(s or "", quote=True)
 
 def main():
-    if not os.path.exists(FEED):
-        print("no feed.xml, keeping the current index.html")
-        return 0
+    path = os.path.join(HERE, "news.json")
+    if not os.path.exists(path):
+        print("no news.json, keeping the current index.html")
+        return
     try:
-        root = ET.parse(FEED).getroot()
+        rows = json.load(open(path, encoding="utf-8"))
     except Exception as e:
-        print("feed.xml unreadable (%s), keeping the current index.html" % e)
-        return 0
-    rows, seen = [], []
-    for it in root.iter("item"):
-        title_raw = it.findtext("title") or ""
-        src_el = it.find("source")
-        src = (src_el.text or "").strip() if src_el is not None else ""
-        if src.startswith("http"):
-            src = re.sub(r"^https?://(www\.)?", "", src).split("/")[0]
-        if src.lower() in SKIP_SOURCES:
-            continue
-        title = clean_title(title_raw, src)
-        if len(title) < 25:
-            continue
-        try:
-            dt = parsedate_to_datetime(it.findtext("pubDate"))
-        except Exception:
-            continue
-        if any(similar(title, s) for s in seen):
-            continue
-        seen.append(title)
-        rows.append({
-            "title": title, "source": src or "أخبار",
-            "link": html.unescape(it.findtext("link") or "#"),
-            "dt": dt, "cat": categorize(title),
-        })
+        print("news.json unreadable (%s), keeping the current index.html" % e)
+        return
+    rows = [r for r in rows if isinstance(r, dict) and r.get("title")]
     if not rows:
-        print("no usable items in feed.xml, keeping the current index.html")
-        return 0
-    rows.sort(key=lambda r: r["dt"], reverse=True)
-    fresh = [r for r in rows if (datetime.datetime.now(datetime.timezone.utc) - r["dt"]).days < 3]
-    pool = fresh or rows
-    focused = [r for r in pool if ("التعليم" in r["title"] or "الوزارة" in r["title"] or "الوزير" in r["title"])
-               and (datetime.datetime.now(datetime.timezone.utc) - r["dt"]).total_seconds() < 86400]
-    lead = (focused or pool)[0]
-    rest = [r for r in pool if r is not lead]
-    cats = [c for c, _ in CATS]
-    counts = {c: sum(1 for r in rows if r["cat"] == c) for c in cats}
+        print("news.json has no usable items, keeping the current index.html")
+        return
+    items = []
+    for r in rows:
+        try:
+            dt = parsedate_to_datetime(r["pub"])
+        except Exception:
+            dt = datetime.datetime.now(datetime.timezone.utc)
+        items.append({
+            "title": r["title"], "source": r["source"], "link": r["link"] or "#",
+            "excerpt": re.sub(r"\s+", " ", r["excerpt"] or "")[:220],
+            "image": img_url(r["image"]), "dt": dt, "cat": categorize(r["title"]),
+        })
+    items.sort(key=lambda x: x["dt"], reverse=True)
+    withimg = [i for i in items if i["image"]]
+    hero = withimg[0] if withimg else items[0]
+    used = {hero["title"]}
+    second = [i for i in withimg if i["title"] not in used][:2]
+    used |= {i["title"] for i in second}
+    most_read = items[:5]
 
-    def esc(s):
-        return html.escape(s, quote=True)
+    def card(i, big=False):
+        img = (f'<a class="thumb" href="{esc(i["link"])}" target="_blank" rel="noopener">'
+               f'<img src="{esc(i["image"])}" alt="" loading="lazy"></a>') if i["image"] else ""
+        return f"""<article class="card{' big' if big else ''}">{img}
+        <div class="body"><span class="cat">{esc(i['cat'])}</span>
+        <h3><a href="{esc(i['link'])}" target="_blank" rel="noopener">{esc(i['title'])}</a></h3>
+        <div class="meta"><span>{esc(i['source'])}</span><i>•</i><span>{esc(rel(i['dt']))}</span></div></div></article>"""
 
-    cards = "\n".join(f"""
-      <article class="card" data-cat="{esc(r['cat'])}">
-        <span class="tag">{esc(r['cat'])}</span>
-        <h3><a href="{esc(r['link'])}" target="_blank" rel="noopener">{esc(r['title'])}</a></h3>
-        <div class="src"><span>{esc(r['source'])}</span><i>•</i><span>{esc(when(r['dt']))}</span></div>
-      </article>""" for r in rest[:30])
+    hero_html = f"""<article class="hero">
+      <a class="thumb" href="{esc(hero['link'])}" target="_blank" rel="noopener"><img src="{esc(hero['image'])}" alt=""></a>
+      <div class="hero-body">
+        <span class="cat">{esc(hero['cat'])}</span>
+        <h2><a href="{esc(hero['link'])}" target="_blank" rel="noopener">{esc(hero['title'])}</a></h2>
+        <p>{esc(hero['excerpt'])}</p>
+        <div class="meta"><span>{esc(hero['source'])}</span><i>•</i><span>{esc(rel(hero['dt']))}</span></div>
+      </div></article>"""
 
-    chips = "".join(
-        f'<button class="chip{" on" if i == 0 else ""}" data-cat="{esc(c)}">{esc(c)}</button>'
-        for i, c in enumerate(["الكل"] + cats))
+    second_html = "".join(card(i) for i in second)
+    most_html = "".join(
+        f'<li><span class="n">{n}</span><a href="{esc(i["link"])}" target="_blank" rel="noopener">{esc(i["title"])}</a></li>'
+        for n, i in enumerate(most_read, 1))
+    ticker_items = "".join(f'<span class="tk">{esc(i["title"])}</span><span class="dot">•</span>' for i in items[:3])
 
-    now_c = datetime.datetime.now(CAIRO)
+    blocks = ""
+    for name, color, _k in CATS:
+        sel = sorted([i for i in items if i["cat"] == name and i["title"] not in used], key=lambda x: (not x["image"], -x["dt"].timestamp()))[:4]
+        if not sel:
+            continue
+        used |= {i["title"] for i in sel}
+        cards = "".join(card(i) for i in sel)
+        blocks += f"""
+      <section class="block">
+        <div class="block-head" style="--c:{color}"><h2>{esc(name)}</h2><a href="#" class="more">المزيد ←</a></div>
+        <div class="grid4">{cards}</div>
+      </section>"""
+
+    rest = [i for i in items if i["title"] not in used][:8]
+    rest_html = "".join(
+        f'<li><a href="{esc(i["link"])}" target="_blank" rel="noopener">{esc(i["title"])}</a>'
+        f'<span class="meta"><span>{esc(i["source"])}</span><i>•</i><span>{esc(rel(i["dt"]))}</span></span></li>'
+        for i in rest)
+
+    now = datetime.datetime.now(CAIRO)
+    nav = "".join(f'<a href="#{esc(n)}">{esc(n)}</a>' for n, _c, _k in CATS)
+
     doc = f"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>أخبار التعليم — وزارة التربية والتعليم</title>
+<title>أخبار التعليم | كل أخبار وزارة التربية والتعليم</title>
+<meta name="description" content="موقع أخبار التعليم: تجميع تلقائي لآخر أخبار وزارة التربية والتعليم المصرية، الامتحانات، المعلمين، البكالوريا، المدارس والمصروفات.">
+<meta property="og:title" content="أخبار التعليم">
+<meta property="og:description" content="آخر أخبار وزارة التربية والتعليم في مكان واحد.">
+<meta property="og:image" content="{esc(hero['image'])}">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230b4f3a'/><text x='50' y='72' font-size='62' text-anchor='middle' fill='white' font-family='sans-serif'>ت</text></svg>">
 <style>
-  :root {{ --ink:#10231c; --muted:#5d6f66; --line:#e3e2da; --bg:#f7f6f1; --card:#fff; --accent:#0f6b4f; --accent-soft:#e7f1ec; }}
-  * {{ box-sizing:border-box; }}
-  body {{ margin:0; background:var(--bg); color:var(--ink);
-         font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif; line-height:1.7; }}
-  a {{ color:inherit; text-decoration:none; }}
-  .wrap {{ max-width:1120px; margin:0 auto; padding:0 22px; }}
-  header.top {{ background:linear-gradient(135deg,#0c3b2c,#12684c); color:#fff; padding:26px 0 22px; }}
-  .bar {{ display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }}
-  .brand {{ display:flex; align-items:center; gap:14px; }}
-  .logo {{ width:52px; height:52px; border-radius:14px; background:#fff; color:#0c3b2c;
-           display:grid; place-items:center; font-weight:800; font-size:22px; }}
-  h1 {{ font-size:26px; margin:0; font-weight:800; letter-spacing:-.2px; }}
-  .tagline {{ margin:2px 0 0; font-size:13.5px; color:#cfe3d9; }}
-  .meta {{ font-size:12.5px; color:#cfe3d9; text-align:left; }}
-  .meta b {{ display:block; color:#fff; font-size:13.5px; font-weight:600; }}
-  nav.chips {{ background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }}
-  .chips .wrap {{ display:flex; gap:8px; overflow-x:auto; padding:12px 22px; }}
-  .chip {{ border:1px solid var(--line); background:#fff; color:var(--muted); border-radius:999px;
-           padding:7px 15px; font-size:13.5px; font-family:inherit; cursor:pointer; white-space:nowrap; }}
-  .chip.on {{ background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }}
-  main {{ padding:26px 0 40px; }}
-  .lead {{ background:var(--card); border:1px solid var(--line); border-radius:18px; padding:26px 28px; }}
-  .lead .tag {{ background:var(--accent-soft); color:var(--accent); }}
-  .lead h2 {{ font-size:31px; line-height:1.45; margin:12px 0 10px; font-weight:800; }}
-  .lead p {{ margin:0; color:var(--muted); font-size:14px; }}
-  .tag {{ display:inline-block; font-size:12px; font-weight:700; padding:4px 11px; border-radius:999px;
-          background:#f1f1ea; color:#5d6f66; }}
-  h2.sect {{ font-size:17px; margin:34px 0 14px; font-weight:800; }}
-  .grid {{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }}
-  .card {{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 18px 15px;
-           display:flex; flex-direction:column; gap:9px; }}
-  .card h3 {{ font-size:16px; line-height:1.6; margin:0; font-weight:700; }}
-  .card .src, .lead .src {{ display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--muted); margin-top:auto; }}
-  .card .src i {{ font-style:normal; opacity:.5; }}
-  footer {{ border-top:1px solid var(--line); padding:22px 0 34px; color:var(--muted); font-size:12.5px; }}
-  @media (max-width:900px) {{ .grid {{ grid-template-columns:1fr 1fr; }} .lead h2 {{ font-size:25px; }} }}
-  @media (max-width:620px) {{ .grid {{ grid-template-columns:1fr; }} h1 {{ font-size:22px; }} }}
+:root{{--ink:#0d1117;--muted:#6b7280;--line:#e6e6e6;--bg:#fff;--soft:#f6f6f4;--brand:#0b4f3a;--brand2:#0f6b4f;--red:#c8102e;}}
+*{{box-sizing:border-box}}
+html{{scroll-behavior:smooth}}
+body{{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif;line-height:1.65}}
+a{{color:inherit;text-decoration:none}}
+img{{display:block;max-width:100%}}
+.wrap{{max-width:1220px;margin:0 auto;padding:0 20px}}
+.topbar{{background:#0d1117;color:#cfd6d2;font-size:12.5px}}
+.topbar .wrap{{display:flex;justify-content:space-between;align-items:center;height:36px}}
+.topbar b{{color:#fff;font-weight:600}}
+.masthead{{border-bottom:3px solid var(--brand);padding:16px 0 14px}}
+.masthead .wrap{{display:flex;align-items:center;justify-content:space-between;gap:20px}}
+.brand{{display:flex;align-items:center;gap:14px}}
+.logo{{width:58px;height:58px;border-radius:16px;background:linear-gradient(140deg,#0b4f3a,#12795a);color:#fff;display:grid;place-items:center;font-size:30px;font-weight:800}}
+.wordmark{{font-size:30px;font-weight:800;letter-spacing:-.4px;line-height:1.1}}
+.tagline{{font-size:13px;color:var(--muted);margin-top:3px}}
+.search{{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:9px 16px;min-width:260px;color:var(--muted);font-size:13.5px;background:var(--soft)}}
+.mainnav{{background:var(--brand);position:sticky;top:0;z-index:20}}
+.mainnav .wrap{{display:flex;gap:4px;overflow-x:auto}}
+.mainnav a{{color:#e8f0ec;font-size:14px;font-weight:600;padding:13px 16px;white-space:nowrap;border-bottom:3px solid transparent}}
+.mainnav a:hover{{background:rgba(255,255,255,.09);color:#fff}}
+.ticker{{background:var(--soft);border-bottom:1px solid var(--line);overflow:hidden}}
+.ticker .wrap{{display:flex;align-items:center;gap:14px;height:42px}}
+.ticker .lbl{{background:var(--red);color:#fff;font-size:12.5px;font-weight:700;padding:4px 12px;border-radius:4px;flex:0 0 auto}}
+.ticker .track{{display:flex;gap:12px;align-items:center;white-space:nowrap;overflow:hidden;font-size:13.5px;color:#374151}}
+.ticker .dot{{color:#bbb}}
+
+.layout{{display:grid;grid-template-columns:1fr 330px;gap:26px;padding:24px 0 10px}}
+.hero{{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}}
+.hero .thumb img{{width:100%;height:400px;object-fit:cover}}
+.hero-body{{padding:18px 20px 20px}}
+.hero h2{{font-size:31px;line-height:1.42;margin:10px 0 8px;font-weight:800;letter-spacing:-.3px}}
+.hero p{{margin:0 0 12px;color:#4b5563;font-size:14.5px}}
+.cat{{display:inline-block;font-size:11.5px;font-weight:700;color:var(--brand2);background:#e8f2ee;padding:3px 10px;border-radius:4px}}
+.meta{{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}}
+.meta i{{font-style:normal;opacity:.45}}
+.two{{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}}
+.card{{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;display:flex;flex-direction:column}}
+.card .thumb img{{width:100%;height:178px;object-fit:cover}}
+.card .body{{padding:13px 14px 14px;display:flex;flex-direction:column;gap:8px;flex:1}}
+.card h3{{font-size:16px;line-height:1.55;margin:0;font-weight:700}}
+.card h3 a:hover,.hero h2 a:hover{{color:var(--brand2)}}
+.card .meta{{margin-top:auto}}
+aside .box{{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px}}
+aside h2{{font-size:16px;margin:0 0 12px;font-weight:800;border-right:4px solid var(--red);padding-right:9px}}
+.most{{list-style:none;margin:0;padding:0;counter-reset:m}}
+.most li{{display:flex;gap:11px;padding:11px 0;border-bottom:1px dashed var(--line);font-size:14px;font-weight:600;line-height:1.5}}
+.most li:last-child{{border:0}}
+.most .n{{color:var(--red);font-weight:800;font-size:17px;line-height:1.2;flex:0 0 auto;min-width:18px}}
+.about p{{margin:0;font-size:13px;color:#4b5563}}
+.block{{padding:6px 0 4px}}
+.block-head{{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid var(--line);padding-bottom:8px;margin:22px 0 16px;position:relative}}
+.block-head:after{{content:"";position:absolute;right:0;bottom:-2px;width:110px;height:3px;background:var(--c);border-radius:2px}}
+.block-head h2{{font-size:19px;margin:0;font-weight:800}}
+.more{{font-size:12.5px;color:var(--brand2);font-weight:700}}
+.grid4{{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}}
+.more-list{{list-style:none;margin:6px 0 0;padding:0}}
+.more-list li{{padding:12px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;font-size:15px;font-weight:600}}
+.more-list .meta{{flex:0 0 auto}}
+footer{{background:#0d1117;color:#9aa5a0;margin-top:34px;padding:34px 0 26px;font-size:13px}}
+footer .cols{{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}}
+footer h3{{color:#fff;font-size:15px;margin:0 0 8px}}
+footer a:hover{{color:#fff}}
+.copy{{border-top:1px solid #232a26;margin-top:22px;padding-top:16px;font-size:12px;color:#7d8781}}
+@media(max-width:1000px){{.layout{{grid-template-columns:1fr}}.grid4{{grid-template-columns:1fr 1fr}}.hero h2{{font-size:25px}}.wordmark{{font-size:24px}}}}
+@media(max-width:620px){{.two,.grid4{{grid-template-columns:1fr}}.search{{display:none}}.topbar .wrap{{font-size:11.5px}}}}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap bar">
-  <div class="brand">
-    <div class="logo">ت</div>
-    <div>
-      <h1>أخبار التعليم</h1>
-      <p class="tagline">كل أخبار وزارة التربية والتعليم في مكان واحد</p>
-    </div>
-  </div>
-  <div class="meta"><b>{fmt_ar(now_c)}</b>آخر تحديث {fmt_time_ar(now_c)}</div>
+<div class="topbar"><div class="wrap"><div>{fmt_ar(now)}</div><div>آخر تحديث <b>{fmt_time_ar(now)}</b> · تحديث تلقائي كل 3 ساعات</div></div></div>
+<header class="masthead"><div class="wrap">
+  <div class="brand"><div class="logo">ت</div><div><div class="wordmark">أخبار التعليم</div><div class="tagline">كل أخبار وزارة التربية والتعليم في مكان واحد</div></div></div>
+  <div class="search">🔍 ابحث في الأخبار</div>
 </div></header>
-<nav class="chips"><div class="wrap">{chips}</div></nav>
+<nav class="mainnav"><div class="wrap"><a href="#">الرئيسية</a>{nav}</div></nav>
+<div class="ticker"><div class="wrap"><span class="lbl">عاجل</span><div class="track">{ticker_items}</div></div></div>
 <main class="wrap">
-  <section class="lead">
-    <span class="tag">{esc(lead['cat'])}</span>
-    <h2><a href="{esc(lead['link'])}" target="_blank" rel="noopener">{esc(lead['title'])}</a></h2>
-    <div class="src"><span>{esc(lead['source'])}</span><i>•</i><span>{esc(when(lead['dt']))}</span></div>
-  </section>
-  <h2 class="sect">آخر الأخبار</h2>
-  <section class="grid" id="grid">{cards}
-  </section>
+  <div class="layout">
+    <div>
+      {hero_html}
+      <div class="two">{second_html}</div>
+    </div>
+    <aside>
+      <div class="box"><h2>الأكثر قراءة</h2><ol class="most">{most_html}</ol></div>
+      <div class="box about"><h2>عن الموقع</h2><p>صفحة تجميع تلقائي لأخبار وزارة التربية والتعليم من الصحف والمواقع المصرية. تُحدَّث كل 3 ساعات دون تدخل.</p></div>
+    </aside>
+  </div>
+  {blocks}
+  <section class="block"><div class="block-head" style="--c:#374151"><h2>المزيد من الأخبار</h2></div>
+    <ul class="more-list">{rest_html}</ul></section>
 </main>
-<footer><div class="wrap">أخبار التعليم — صفحة تجميع تلقائي لأخبار وزارة التربية والتعليم من الصحف والمواقع المصرية. تُحدَّث تلقائياً.</div></footer>
-<script>
-  const chips = document.querySelectorAll('.chip');
-  const cards = document.querySelectorAll('.card');
-  chips.forEach(c => c.onclick = () => {{
-    chips.forEach(x => x.classList.remove('on'));
-    c.classList.add('on');
-    const cat = c.dataset.cat;
-    cards.forEach(card => {{
-      card.style.display = (cat === 'الكل' || card.dataset.cat === cat) ? '' : 'none';
-    }});
-  }});
-</script>
+<footer><div class="wrap">
+  <div class="cols">
+    <div><h3>أخبار التعليم</h3><div>أخبار وزارة التربية والتعليم المصرية، مجمّعة تلقائياً.</div></div>
+    <div><h3>الأقسام</h3><div>{' · '.join(n for n,_c,_k in CATS)}</div></div>
+  </div>
+  <div class="copy">جميع الأخبار ملك لأصحابها، والمصدر مذكور مع كل خبر. الصفحة تجميع آلي فقط.</div>
+</div></footer>
 </body></html>"""
-    os.makedirs(OUT, exist_ok=True)
-    open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(doc)
-    print(f"built {len(rows)} items -> site/index.html")
+    open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(doc)
+    print("built:", len(items), "items | hero:", hero["title"][:60])
 
 if __name__ == "__main__":
     main()
