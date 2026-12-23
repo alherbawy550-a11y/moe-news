@@ -177,7 +177,7 @@
   themeBtn.addEventListener('click', function(){
     applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   });
-  try{ applyTheme(localStorage.getItem('moe-theme') || 'light'); }catch(e){ applyTheme('light'); }
+  try{ applyTheme(localStorage.getItem('moe-theme') || 'dark'); }catch(e){ applyTheme('dark'); }
 
   /* saved */
   var savedBox=document.getElementById('savedBox'), savedList=document.getElementById('savedList'),
