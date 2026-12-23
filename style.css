@@ -236,3 +236,5 @@ footer .copy b{color:#fff}
   .more-list li{flex-direction:column;align-items:flex-start;gap:5px}
   .block-head{margin:34px 0 18px}
 }
+
+.nores{padding:54px 20px;text-align:center;color:var(--muted);font-size:19px;font-weight:700}
