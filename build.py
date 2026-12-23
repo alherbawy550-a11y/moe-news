@@ -161,8 +161,9 @@ APP_JS = r"""(function(){
   var themeBtn = document.getElementById('themeBtn');
   function applyTheme(t){
     document.documentElement.setAttribute('data-theme', t);
-    themeBtn.textContent = t === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي';
     themeBtn.classList.toggle('on', t === 'dark');
+    themeBtn.setAttribute('aria-label', t === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي');
+    themeBtn.setAttribute('title', t === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي');
     try{ localStorage.setItem('moe-theme', t); }catch(e){}
   }
   themeBtn.addEventListener('click', function(){
@@ -198,7 +199,8 @@ APP_JS = r"""(function(){
     document.querySelectorAll('.save').forEach(function(b){
       var on = links.indexOf(b.dataset.link) > -1;
       b.classList.toggle('on', on);
-      b.style.background = on ? '#ffd166' : '';
+      var p = b.querySelector('path');
+      if(p){ p.setAttribute('fill', on ? 'currentColor' : 'none'); }
     });
   }
   document.querySelectorAll('.save').forEach(function(b){
@@ -238,6 +240,7 @@ APP_JS = r"""(function(){
 })();"""
 
 def main():
+    CSS = open(os.path.join(HERE, "style.css"), encoding="utf-8").read()
     items = load_items()
     out = os.path.join(HERE, "index.html")
     if len(items) < 5:
@@ -271,8 +274,11 @@ def main():
         <div class="meta"><span>{esc(i['source'])}</span><i>•</i><span>{esc(rel(i['dt']))}</span></div>
         {share(i)}</div></article>"""
 
+    hero_save = (f'<button class="save" type="button" data-link="{esc(hero["link"])}" data-title="{esc(hero["title"])}" '
+                 f'data-source="{esc(hero["source"])}" aria-label="حفظ"><svg width="15" height="15" viewBox="0 0 24 24" '
+                 f'fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.2L5 21V4.5a1 1 0 0 1 1-1z"/></svg></button>')
     hero_html = f"""<article class="hero" data-title="{esc(hero['title'])}">
-      <a class="thumb" href="{esc(hero['link'])}" target="_blank" rel="noopener"><img src="{esc(hero['image'])}" alt="{esc(hero['title'])}"></a>
+      <a class="thumb" href="{esc(hero['link'])}" target="_blank" rel="noopener"><img src="{esc(hero['image'])}" alt="{esc(hero['title'])}"></a>{hero_save}
       <div class="hero-body">
         <span class="cat big">{esc(hero['cat'])}</span>
         <h2><a href="{esc(hero['link'])}" target="_blank" rel="noopener">{esc(hero['title'])}</a></h2>
@@ -285,7 +291,7 @@ def main():
     most_html = "".join(
         f'<li><span class="n">{n}</span><a href="{esc(i["link"])}" target="_blank" rel="noopener">{esc(i["title"])}</a></li>'
         for n, i in enumerate(most_read, 1))
-    ticker_items = "".join(f'<span class="tk">{esc(i["title"])}</span><span class="dot">•</span>' for i in items[:4])
+    ticker_items = "".join(f'<span class="tk">{esc(i["title"])}</span><span class="dot">•</span>' for i in items[:3])
 
     blocks = ""
     for name, color, _k in CATS:
@@ -322,120 +328,11 @@ def main():
 <meta property="og:title" content="أخبار التعليم">
 <meta property="og:description" content="آخر أخبار وزارة التربية والتعليم في مكان واحد.">
 <meta property="og:image" content="{esc(hero['image'])}">
-<meta name="theme-color" content="#0b4f3a">
+<meta name="theme-color" content="#d6202b">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b4f3a'/><text x='50' y='73' font-size='60' text-anchor='middle' fill='white' font-family='sans-serif'>ت</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23d6202b'/><text x='50' y='73' font-size='60' text-anchor='middle' fill='white' font-family='sans-serif'>ت</text></svg>">
 <style>
-:root{{--ink:#0d1117;--muted:#6b7280;--line:#e7e7e3;--bg:#fff;--soft:#f7f7f4;--brand:#0b4f3a;--brand2:#0f6b4f;--red:#c8102e}}
-*{{box-sizing:border-box}}
-html{{scroll-behavior:smooth}}
-body{{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif;line-height:1.65}}
-a{{color:inherit;text-decoration:none}}
-img{{display:block;max-width:100%}}
-button{{font-family:inherit}}
-.wrap{{max-width:1240px;margin:0 auto;padding:0 20px}}
-.topbar{{background:#0d1117;color:#cfd6d2;font-size:12.5px}}
-.topbar .wrap{{display:flex;justify-content:space-between;align-items:center;height:38px;gap:14px}}
-.topbar b{{color:#fff;font-weight:600}}
-.masthead{{border-bottom:3px solid var(--brand);padding:18px 0 16px}}
-.masthead .wrap{{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}}
-.brand{{display:flex;align-items:center;gap:14px}}
-.logo{{width:60px;height:60px;border-radius:18px;background:linear-gradient(140deg,#0b4f3a,#12795a);color:#fff;display:grid;place-items:center;font-size:31px;font-weight:800;box-shadow:0 6px 16px rgba(11,79,58,.25)}}
-.wordmark{{font-size:31px;font-weight:800;letter-spacing:-.5px;line-height:1.1}}
-.tagline{{font-size:13px;color:var(--muted);margin-top:3px}}
-.searchwrap{{position:relative}}
-.search{{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:10px 18px;min-width:290px;background:var(--soft);transition:.2s}}
-.search:focus-within{{border-color:var(--brand2);background:#fff;box-shadow:0 0 0 4px rgba(15,107,79,.08)}}
-.search input{{border:0;background:transparent;outline:0;font:inherit;font-size:14px;width:100%;color:var(--ink)}}
-.mainnav{{background:var(--brand);position:sticky;top:0;z-index:30;box-shadow:0 2px 10px rgba(0,0,0,.08)}}
-.mainnav .wrap{{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}}
-.mainnav .wrap::-webkit-scrollbar{{display:none}}
-.mainnav a{{color:#e8f0ec;font-size:14px;font-weight:600;padding:14px 17px;white-space:nowrap;border-bottom:3px solid transparent;transition:.15s}}
-.mainnav a:hover{{background:rgba(255,255,255,.1);color:#fff}}
-.mainnav a.on{{background:rgba(255,255,255,.14);color:#fff;border-bottom-color:#ffd166}}
-.ticker{{background:var(--soft);border-bottom:1px solid var(--line);overflow:hidden}}
-.ticker .wrap{{display:flex;align-items:center;gap:14px;height:44px}}
-.ticker .lbl{{background:var(--red);color:#fff;font-size:12.5px;font-weight:700;padding:5px 13px;border-radius:5px;flex:0 0 auto;animation:pulse 2.4s ease-in-out infinite}}
-@keyframes pulse{{0%,100%{{opacity:1}}50%{{opacity:.72}}}}
-.ticker .track{{display:flex;gap:14px;align-items:center;white-space:nowrap;overflow:hidden;font-size:13.5px;color:#374151}}
-.ticker .dot{{color:#bbb}}
-.layout{{display:grid;grid-template-columns:1fr 340px;gap:28px;padding:26px 0 8px}}
-.hero{{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 2px 14px rgba(17,24,39,.05)}}
-.hero .thumb img{{width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;display:block}}
-.hero:hover .thumb img{{transform:scale(1.015)}}
-.hero-body{{padding:20px 22px 22px}}
-.hero h2{{font-size:33px;line-height:1.4;margin:10px 0 10px;font-weight:800;letter-spacing:-.4px}}
-.hero p{{margin:0 0 14px;color:#4b5563;font-size:15px}}
-.cat{{display:inline-block;font-size:11.5px;font-weight:700;color:var(--brand2);background:#e8f2ee;padding:3px 11px;border-radius:5px}}
-.cat.big{{font-size:12.5px;padding:5px 13px}}
-.meta{{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}}
-.meta i{{font-style:normal;opacity:.45}}
-.share{{display:flex;gap:8px;margin-top:10px;opacity:0;transition:.2s}}
-.card:hover .share,.hero:hover .share{{opacity:1}}
-.share a,.share button{{font-size:11.5px;color:var(--muted);border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 11px;cursor:pointer;transition:.15s}}
-.share a:hover,.share button:hover{{color:var(--brand);border-color:var(--brand2)}}
-.two{{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}}
-.card{{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;display:flex;flex-direction:column;transition:.2s}}
-.card:hover{{box-shadow:0 8px 24px rgba(17,24,39,.09);transform:translateY(-2px)}}
-.card .thumb img{{width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;display:block}}
-.card .thumb.noimg{{display:block;height:0}}
-.card .body{{padding:14px 15px 15px;display:flex;flex-direction:column;gap:9px;flex:1}}
-.card h3{{font-size:16.5px;line-height:1.55;margin:0;font-weight:700}}
-.card h3 a:hover,.hero h2 a:hover{{color:var(--brand2)}}
-.card .meta{{margin-top:auto}}
-aside .box{{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:20px;background:#fff}}
-aside h2{{font-size:16px;margin:0 0 14px;font-weight:800;border-right:4px solid var(--red);padding-right:10px}}
-.most{{list-style:none;margin:0;padding:0}}
-.most li{{display:flex;gap:12px;padding:12px 0;border-bottom:1px dashed var(--line);font-size:14px;font-weight:600;line-height:1.55}}
-.most li:last-child{{border:0;padding-bottom:0}}
-.most .n{{color:var(--red);font-weight:800;font-size:18px;line-height:1.2;flex:0 0 auto;min-width:18px}}
-.about p{{margin:0;font-size:13px;color:#4b5563}}
-.credit{{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line);font-size:13px;color:var(--ink)}}
-.credit b{{color:var(--brand);font-weight:800}}
-.block{{padding:4px 0}}
-.block-head{{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid var(--line);padding-bottom:9px;margin:28px 0 18px;position:relative}}
-.block-head:after{{content:"";position:absolute;right:0;bottom:-2px;width:120px;height:3px;background:var(--c);border-radius:2px}}
-.block-head h2{{font-size:20px;margin:0;font-weight:800}}
-.count{{font-size:12px;color:var(--muted);background:var(--soft);padding:3px 11px;border-radius:999px}}
-.grid4{{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}}
-.grid4 .card:nth-child(n+5){{display:none}}
-.block.open .grid4 .card{{display:flex}}
-.more-btn{{display:block;margin:18px auto 0;border:1px solid var(--line);background:#fff;color:var(--brand);font-weight:700;font-size:13.5px;padding:10px 26px;border-radius:999px;cursor:pointer;transition:.15s}}
-.more-btn:hover{{background:var(--brand);color:#fff;border-color:var(--brand)}}
-.more-list{{list-style:none;margin:8px 0 0;padding:0}}
-.more-list li{{padding:13px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:18px;font-size:15px;font-weight:600}}
-.more-list .meta{{flex:0 0 auto}}
-footer{{background:#0d1117;color:#9aa5a0;margin-top:38px;padding:36px 0 26px;font-size:13px}}
-footer .cols{{display:flex;justify-content:space-between;gap:26px;flex-wrap:wrap}}
-footer h3{{color:#fff;font-size:15px;margin:0 0 9px}}
-footer a:hover{{color:#fff}}
-.copy{{border-top:1px solid #232a26;margin-top:24px;padding-top:16px;font-size:12px;color:#7d8781;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}}
-.toTop{{position:fixed;left:22px;bottom:22px;width:44px;height:44px;border-radius:50%;background:var(--brand);color:#fff;border:0;font-size:18px;cursor:pointer;display:none;place-items:center;box-shadow:0 8px 20px rgba(11,79,58,.35);z-index:40}}
-.toTop.show{{display:grid}}
-.hide{{display:none !important}}
-[data-theme="dark"]{{--ink:#e9eeec;--muted:#96a39d;--line:#243029;--bg:#0e1411;--soft:#151d19;--brand:#0f6b4f;--brand2:#3fb98c;--red:#e0455f}}
-[data-theme="dark"] body{{background:var(--bg);color:var(--ink)}}
-[data-theme="dark"] .masthead,[data-theme="dark"] .ticker,[data-theme="dark"] .search,[data-theme="dark"] .hero,[data-theme="dark"] .card,[data-theme="dark"] aside .box,[data-theme="dark"] .more-btn,[data-theme="dark"] .tool-btn{{background:#141b17;border-color:var(--line);color:var(--ink)}}
-[data-theme="dark"] .search input{{color:var(--ink)}}
-[data-theme="dark"] .cat{{background:#1b2b25;color:#7fd6b4}}
-[data-theme="dark"] .share a,[data-theme="dark"] .share button{{background:#141b17;color:#96a39d;border-color:var(--line)}}
-[data-theme="dark"] .more-btn{{color:#7fd6b4}}
-[data-theme="dark"] .count{{background:#151d19;color:#96a39d}}
-[data-theme="dark"] .hero p,[data-theme="dark"] .about p{{color:#a9b6b0}}
-[data-theme="dark"] footer{{background:#080d0b}}
-[data-theme="dark"] .more-list li{{border-color:var(--line)}}
-.tools{{display:flex;gap:8px;align-items:center}}
-.tool-btn{{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:999px;padding:8px 14px;font-size:12.5px;cursor:pointer;font-weight:600;transition:.15s;white-space:nowrap}}
-.tool-btn:hover{{color:var(--brand);border-color:var(--brand2)}}
-.tool-btn.on{{background:var(--brand);color:#fff;border-color:var(--brand)}}
-.save{{position:absolute;top:10px;left:10px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:#111;font-size:15px;cursor:pointer;display:grid;place-items:center;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.18)}}
-.save.on{{background:#ffd166}}
-..hero .thumb,.card .thumb{{position:relative;display:block}}
-.progress{{position:fixed;top:0;right:0;height:3px;background:var(--red);width:0;z-index:60;transition:width .1s linear}}
-#savedBox .more-list li{{display:flex;justify-content:space-between;gap:16px;align-items:center}}
-#savedBox .rm{{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer}}
-@media(max-width:1040px){{.layout{{grid-template-columns:1fr}}.grid4{{grid-template-columns:1fr 1fr}}.hero h2{{font-size:26px}}.hero .thumb img{{max-height:300px}}.search{{min-width:0}}}}
-@media(max-width:640px){{.two,.grid4{{grid-template-columns:1fr}}.search{{display:none}}.wordmark{{font-size:25px}}.logo{{width:50px;height:50px;font-size:26px}}.hero h2{{font-size:22px}}.more-list li{{flex-direction:column;gap:4px}}}}
+{CSS}
 </style>
 </head>
 <body>
@@ -444,8 +341,14 @@ footer a:hover{{color:#fff}}
 <header class="masthead"><div class="wrap">
   <div class="brand"><div class="logo">ت</div><div><div class="wordmark">أخبار التعليم</div><div class="tagline">كل أخبار وزارة التربية والتعليم في مكان واحد</div></div></div>
   <div class="tools">
-    <button class="tool-btn" id="themeBtn" type="button">الوضع الليلي</button>
-    <button class="tool-btn" id="savedBtn" type="button">المحفوظات <span id="savedCount">0</span></button>
+    <button class="tool-btn icon" id="themeBtn" type="button" aria-label="الوضع الليلي" title="الوضع الليلي">
+      <svg class="moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+    </button>
+    <button class="tool-btn icon" id="savedBtn" type="button" aria-label="المحفوظات" title="المحفوظات">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.2L5 21V4.5a1 1 0 0 1 1-1z"/></svg>
+      <span id="savedCount" class="badge">0</span>
+    </button>
     <div class="searchwrap"><div class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="ابحث في الأخبار" aria-label="ابحث"></div></div>
   </div>
 </div></header>
@@ -487,9 +390,9 @@ footer a:hover{{color:#fff}}
     manifest = {
         "name": "أخبار التعليم", "short_name": "أخبار التعليم",
         "start_url": "./", "display": "standalone",
-        "background_color": "#ffffff", "theme_color": "#0b4f3a",
+        "background_color": "#ffffff", "theme_color": "#d6202b",
         "dir": "rtl", "lang": "ar",
-        "icons": [{"src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b4f3a'/><text x='50' y='73' font-size='60' text-anchor='middle' fill='white'>ت</text></svg>", "sizes": "any", "type": "image/svg+xml"}],
+        "icons": [{"src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23d6202b'/><text x='50' y='73' font-size='60' text-anchor='middle' fill='white'>ت</text></svg>", "sizes": "any", "type": "image/svg+xml"}],
     }
     json.dump(manifest, open(os.path.join(HERE, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
