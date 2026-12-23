@@ -342,3 +342,65 @@ footer{background:#070810;border-top:1px solid var(--line);color:var(--muted)}
 /* mobile guard: the override above forces a 2-column layout with !important,
    which beat the base media query and squeezed the page to 182px at 390px wide */
 @media(max-width:1040px){.layout{grid-template-columns:1fr!important}}
+/* ================= LIGHT THEME (same design language, light surfaces) ================= */
+[data-theme="light"]{
+  --ink:#12141a;--ink2:#3d4350;--muted:#6e7482;--line:#e6e8ef;--line2:#f0f1f6;
+  --bg:#ffffff;--soft:#f6f7fb;--accent:#ff3d5a;--radius:16px;
+  --grad:linear-gradient(135deg,#ff3d5a 0%,#ff7a3d 100%);
+}
+[data-theme="light"] body{background:#fff;color:var(--ink)}
+[data-theme="light"] .topbar{background:transparent;border-color:var(--line);color:var(--muted)}
+[data-theme="light"] .topbar b{color:var(--ink)}
+[data-theme="light"] .wordmark{background:linear-gradient(180deg,#12141a,#5a6172);-webkit-background-clip:text;background-clip:text;color:transparent}
+[data-theme="light"] .tagline{color:var(--muted)}
+[data-theme="light"] .tool-btn{background:#fff;border-color:var(--line);color:var(--ink2)}
+[data-theme="light"] .tool-btn:hover{background:var(--soft);border-color:#d7dae2;color:var(--ink)}
+[data-theme="light"] .search{background:var(--soft);border-color:var(--line);color:var(--muted)}
+[data-theme="light"] .search:focus-within{background:#fff;border-color:#d7dae2;box-shadow:0 6px 20px rgba(16,18,24,.07);color:var(--ink)}
+[data-theme="light"] .search input{color:var(--ink)}
+[data-theme="light"] .clr:hover{background:#dcdfe5}
+
+[data-theme="light"] .mainnav{background:rgba(255,255,255,.92);backdrop-filter:blur(14px);border-color:var(--line)}
+[data-theme="light"] .mainnav a{color:var(--muted)}
+[data-theme="light"] .mainnav a:hover{color:var(--ink);background:var(--soft)}
+[data-theme="light"] .mainnav a.on{color:#fff;background:var(--grad);box-shadow:0 6px 18px rgba(255,61,90,.3)}
+
+[data-theme="light"] .ticker{background:var(--soft);border-color:var(--line)}
+[data-theme="light"] .ticker .tk{color:var(--ink2)}
+
+[data-theme="light"] .chip{background:#fff;border-color:var(--line);color:var(--ink2)}
+[data-theme="light"] .chip:hover{background:var(--grad);border-color:transparent;color:#fff}
+
+[data-theme="light"] .slider{box-shadow:0 20px 50px rgba(16,18,24,.18)}
+[data-theme="light"] .cat{color:#e0243c}
+[data-theme="light"] .cat.big{background:rgba(255,61,90,.13);border-color:rgba(255,61,90,.32);color:#d61e39}
+
+[data-theme="light"] .card .thumb{box-shadow:0 10px 26px rgba(16,18,24,.13)}
+[data-theme="light"] .card h3{color:var(--ink)}
+[data-theme="light"] .card:hover h3 a{color:#e0243c}
+[data-theme="light"] .meta{color:var(--muted)}
+
+[data-theme="light"] aside .box{background:#fff;border:1px solid var(--line);box-shadow:0 6px 22px rgba(16,18,24,.05)}
+[data-theme="light"] aside h2{color:var(--ink)}
+[data-theme="light"] .most li{border-color:var(--line)}
+[data-theme="light"] .most .n{color:#d8dae2}
+[data-theme="light"] .most li:first-child .n{color:#ff3d5a}
+[data-theme="light"] .about p{color:var(--ink2)}
+[data-theme="light"] .credit{border-color:var(--line);color:var(--ink2)}
+[data-theme="light"] .credit b{color:var(--ink)}
+
+[data-theme="light"] .block-head{border-color:var(--line)}
+[data-theme="light"] .block-head h2{color:var(--ink)}
+[data-theme="light"] .count{background:var(--soft);color:var(--muted)}
+[data-theme="light"] .more-btn{background:#fff;border-color:var(--line);color:var(--ink)}
+[data-theme="light"] .more-btn:hover{background:var(--grad);border-color:transparent;color:#fff}
+[data-theme="light"] .more-list li{border-color:var(--line)}
+[data-theme="light"] .more-list li a:hover{color:#e0243c}
+
+[data-theme="light"] footer{background:#f7f8fb;border-top:1px solid var(--line);color:var(--muted)}
+[data-theme="light"] .share a.si,[data-theme="light"] .share button.si{background:#fff;border-color:var(--line);color:var(--ink2)}
+[data-theme="light"] .share a.si:hover,[data-theme="light"] .share button.si:hover{background:var(--grad);border-color:transparent;color:#fff}
+[data-theme="light"] .layout{grid-template-columns:1fr 320px!important}
+
+/* mobile guard must stay last: theme-light.css also sets .layout with !important */
+@media(max-width:1040px){.layout{grid-template-columns:1fr!important}}
