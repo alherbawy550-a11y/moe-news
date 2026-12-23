@@ -71,7 +71,14 @@ def when(dt):
     return local.strftime("%d/%m/%Y")
 
 def main():
-    root = ET.parse(FEED).getroot()
+    if not os.path.exists(FEED):
+        print("no feed.xml, keeping the current index.html")
+        return 0
+    try:
+        root = ET.parse(FEED).getroot()
+    except Exception as e:
+        print("feed.xml unreadable (%s), keeping the current index.html" % e)
+        return 0
     rows, seen = [], []
     for it in root.iter("item"):
         title_raw = it.findtext("title") or ""
@@ -96,6 +103,9 @@ def main():
             "link": html.unescape(it.findtext("link") or "#"),
             "dt": dt, "cat": categorize(title),
         })
+    if not rows:
+        print("no usable items in feed.xml, keeping the current index.html")
+        return 0
     rows.sort(key=lambda r: r["dt"], reverse=True)
     fresh = [r for r in rows if (datetime.datetime.now(datetime.timezone.utc) - r["dt"]).days < 3]
     pool = fresh or rows
