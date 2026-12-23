@@ -18,6 +18,7 @@ CATS = [
     ("قرارات وبيانات", "#0f4c81", ["قرار", "قرارات", "بيان", "تعليمات", "وزير", "الوزارة"]),
     ("أنشطة وفعاليات", "#a3316b", ["فعاليات", "احتفالية", "ملتقى", "تكريم", "معرض", "مسابقة أوائل", "يوم"]),
 ]
+CREDIT = "محمد رمضان الحرباوي"
 
 def fmt_ar(dt):
     return f"{AR_DAYS[dt.weekday()]} {dt.day} {AR_MONTHS[dt.month - 1]} {dt.year}"
@@ -47,93 +48,110 @@ def categorize(t):
     return "أخبار الوزارة"
 
 def img_url(u):
+    """Bing pads images with white bars when w/h/c are requested, so keep the raw thumbnail."""
     if not u:
         return ""
     u = u.replace("http://", "https://")
-    if "w=" not in u:
-        u += "&w=640&h=360&c=14"
+    for p in ("w", "h", "c"):
+        u = re.sub(r"&" + p + r"=\d+", "", u)
     return u
 
 def esc(s):
     return html.escape(s or "", quote=True)
 
-def main():
+def load_items():
     path = os.path.join(HERE, "news.json")
-    if not os.path.exists(path):
-        print("no news.json, keeping the current index.html")
-        return
     try:
         rows = json.load(open(path, encoding="utf-8"))
-    except Exception as e:
-        print("news.json unreadable (%s), keeping the current index.html" % e)
-        return
-    rows = [r for r in rows if isinstance(r, dict) and r.get("title")]
-    if not rows:
-        print("news.json has no usable items, keeping the current index.html")
-        return
+    except Exception:
+        return []
     items = []
     for r in rows:
+        if not r.get("title") or not r.get("link"):
+            continue
         try:
-            dt = parsedate_to_datetime(r["pub"])
+            dt = parsedate_to_datetime(r.get("pub", ""))
         except Exception:
             dt = datetime.datetime.now(datetime.timezone.utc)
         items.append({
-            "title": r["title"], "source": r["source"], "link": r["link"] or "#",
-            "excerpt": re.sub(r"\s+", " ", r["excerpt"] or "")[:220],
-            "image": img_url(r["image"]), "dt": dt, "cat": categorize(r["title"]),
+            "title": r["title"], "source": r.get("source") or "أخبار",
+            "link": r["link"], "excerpt": re.sub(r"\s+", " ", r.get("excerpt") or "")[:230],
+            "image": img_url(r.get("image")), "dt": dt, "cat": categorize(r["title"]),
         })
     items.sort(key=lambda x: x["dt"], reverse=True)
+    return items
+
+def main():
+    items = load_items()
+    out = os.path.join(HERE, "index.html")
+    if len(items) < 5:
+        print("news.json missing or too small, keeping current index.html")
+        return
+
     withimg = [i for i in items if i["image"]]
     hero = withimg[0] if withimg else items[0]
     used = {hero["title"]}
     second = [i for i in withimg if i["title"] not in used][:2]
     used |= {i["title"] for i in second}
-    most_read = items[:5]
+    most_read = [i for i in items if i["title"] not in used][:5]
+    used |= {i["title"] for i in most_read}
 
-    def card(i, big=False):
+    def share(i):
+        u = html.escape(i["link"], quote=True)
+        t = html.escape(i["title"], quote=True)
+        return (f'<div class="share">'
+                f'<a href="https://api.whatsapp.com/send?text={t}%20{u}" target="_blank" rel="noopener" title="واتساب">واتساب</a>'
+                f'<button class="copy" data-link="{u}" type="button">نسخ الرابط</button></div>')
+
+    def card(i):
         img = (f'<a class="thumb" href="{esc(i["link"])}" target="_blank" rel="noopener">'
-               f'<img src="{esc(i["image"])}" alt="" loading="lazy"></a>') if i["image"] else ""
-        return f"""<article class="card{' big' if big else ''}">{img}
-        <div class="body"><span class="cat">{esc(i['cat'])}</span>
+               f'<img src="{esc(i["image"])}" alt="{esc(i["title"])}" loading="lazy"></a>') if i["image"] else '<span class="thumb noimg"></span>'
+        return f"""<article class="card" data-cat="{esc(i['cat'])}" data-title="{esc(i['title'])}">
+        {img}<div class="body"><span class="cat">{esc(i['cat'])}</span>
         <h3><a href="{esc(i['link'])}" target="_blank" rel="noopener">{esc(i['title'])}</a></h3>
-        <div class="meta"><span>{esc(i['source'])}</span><i>•</i><span>{esc(rel(i['dt']))}</span></div></div></article>"""
+        <div class="meta"><span>{esc(i['source'])}</span><i>•</i><span>{esc(rel(i['dt']))}</span></div>
+        {share(i)}</div></article>"""
 
-    hero_html = f"""<article class="hero">
-      <a class="thumb" href="{esc(hero['link'])}" target="_blank" rel="noopener"><img src="{esc(hero['image'])}" alt=""></a>
+    hero_html = f"""<article class="hero" data-title="{esc(hero['title'])}">
+      <a class="thumb" href="{esc(hero['link'])}" target="_blank" rel="noopener"><img src="{esc(hero['image'])}" alt="{esc(hero['title'])}"></a>
       <div class="hero-body">
-        <span class="cat">{esc(hero['cat'])}</span>
+        <span class="cat big">{esc(hero['cat'])}</span>
         <h2><a href="{esc(hero['link'])}" target="_blank" rel="noopener">{esc(hero['title'])}</a></h2>
         <p>{esc(hero['excerpt'])}</p>
         <div class="meta"><span>{esc(hero['source'])}</span><i>•</i><span>{esc(rel(hero['dt']))}</span></div>
+        {share(hero)}
       </div></article>"""
 
     second_html = "".join(card(i) for i in second)
     most_html = "".join(
         f'<li><span class="n">{n}</span><a href="{esc(i["link"])}" target="_blank" rel="noopener">{esc(i["title"])}</a></li>'
         for n, i in enumerate(most_read, 1))
-    ticker_items = "".join(f'<span class="tk">{esc(i["title"])}</span><span class="dot">•</span>' for i in items[:3])
+    ticker_items = "".join(f'<span class="tk">{esc(i["title"])}</span><span class="dot">•</span>' for i in items[:4])
 
     blocks = ""
     for name, color, _k in CATS:
-        sel = sorted([i for i in items if i["cat"] == name and i["title"] not in used], key=lambda x: (not x["image"], -x["dt"].timestamp()))[:4]
+        sel = sorted([i for i in items if i["cat"] == name and i["title"] not in used],
+                     key=lambda x: (not x["image"], -x["dt"].timestamp()))[:12]
         if not sel:
             continue
         used |= {i["title"] for i in sel}
         cards = "".join(card(i) for i in sel)
+        more = '<button class="more-btn" type="button">المزيد من أخبار القسم</button>' if len(sel) > 4 else ""
         blocks += f"""
-      <section class="block">
-        <div class="block-head" style="--c:{color}"><h2>{esc(name)}</h2><a href="#" class="more">المزيد ←</a></div>
+      <section class="block" data-cat="{esc(name)}">
+        <div class="block-head" style="--c:{color}"><h2>{esc(name)}</h2><span class="count">{len(sel)} خبر</span></div>
         <div class="grid4">{cards}</div>
+        {more}
       </section>"""
 
-    rest = [i for i in items if i["title"] not in used][:8]
+    rest = [i for i in items if i["title"] not in used][:20]
     rest_html = "".join(
-        f'<li><a href="{esc(i["link"])}" target="_blank" rel="noopener">{esc(i["title"])}</a>'
+        f'<li data-title="{esc(i["title"])}"><a href="{esc(i["link"])}" target="_blank" rel="noopener">{esc(i["title"])}</a>'
         f'<span class="meta"><span>{esc(i["source"])}</span><i>•</i><span>{esc(rel(i["dt"]))}</span></span></li>'
         for i in rest)
 
     now = datetime.datetime.now(CAIRO)
-    nav = "".join(f'<a href="#{esc(n)}">{esc(n)}</a>' for n, _c, _k in CATS)
+    nav = "".join(f'<a href="#cat-{esc(n)}" data-cat="{esc(n)}">{esc(n)}</a>' for n, _c, _k in CATS)
 
     doc = f"""<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -145,109 +163,217 @@ def main():
 <meta property="og:title" content="أخبار التعليم">
 <meta property="og:description" content="آخر أخبار وزارة التربية والتعليم في مكان واحد.">
 <meta property="og:image" content="{esc(hero['image'])}">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230b4f3a'/><text x='50' y='72' font-size='62' text-anchor='middle' fill='white' font-family='sans-serif'>ت</text></svg>">
+<meta name="theme-color" content="#0b4f3a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b4f3a'/><text x='50' y='73' font-size='60' text-anchor='middle' fill='white' font-family='sans-serif'>ت</text></svg>">
 <style>
-:root{{--ink:#0d1117;--muted:#6b7280;--line:#e6e6e6;--bg:#fff;--soft:#f6f6f4;--brand:#0b4f3a;--brand2:#0f6b4f;--red:#c8102e;}}
+:root{{--ink:#0d1117;--muted:#6b7280;--line:#e7e7e3;--bg:#fff;--soft:#f7f7f4;--brand:#0b4f3a;--brand2:#0f6b4f;--red:#c8102e}}
 *{{box-sizing:border-box}}
 html{{scroll-behavior:smooth}}
 body{{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans Arabic","Segoe UI",Tahoma,sans-serif;line-height:1.65}}
 a{{color:inherit;text-decoration:none}}
 img{{display:block;max-width:100%}}
-.wrap{{max-width:1220px;margin:0 auto;padding:0 20px}}
+button{{font-family:inherit}}
+.wrap{{max-width:1240px;margin:0 auto;padding:0 20px}}
 .topbar{{background:#0d1117;color:#cfd6d2;font-size:12.5px}}
-.topbar .wrap{{display:flex;justify-content:space-between;align-items:center;height:36px}}
+.topbar .wrap{{display:flex;justify-content:space-between;align-items:center;height:38px;gap:14px}}
 .topbar b{{color:#fff;font-weight:600}}
-.masthead{{border-bottom:3px solid var(--brand);padding:16px 0 14px}}
-.masthead .wrap{{display:flex;align-items:center;justify-content:space-between;gap:20px}}
+.masthead{{border-bottom:3px solid var(--brand);padding:18px 0 16px}}
+.masthead .wrap{{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}}
 .brand{{display:flex;align-items:center;gap:14px}}
-.logo{{width:58px;height:58px;border-radius:16px;background:linear-gradient(140deg,#0b4f3a,#12795a);color:#fff;display:grid;place-items:center;font-size:30px;font-weight:800}}
-.wordmark{{font-size:30px;font-weight:800;letter-spacing:-.4px;line-height:1.1}}
+.logo{{width:60px;height:60px;border-radius:18px;background:linear-gradient(140deg,#0b4f3a,#12795a);color:#fff;display:grid;place-items:center;font-size:31px;font-weight:800;box-shadow:0 6px 16px rgba(11,79,58,.25)}}
+.wordmark{{font-size:31px;font-weight:800;letter-spacing:-.5px;line-height:1.1}}
 .tagline{{font-size:13px;color:var(--muted);margin-top:3px}}
-.search{{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:9px 16px;min-width:260px;color:var(--muted);font-size:13.5px;background:var(--soft)}}
-.mainnav{{background:var(--brand);position:sticky;top:0;z-index:20}}
-.mainnav .wrap{{display:flex;gap:4px;overflow-x:auto}}
-.mainnav a{{color:#e8f0ec;font-size:14px;font-weight:600;padding:13px 16px;white-space:nowrap;border-bottom:3px solid transparent}}
-.mainnav a:hover{{background:rgba(255,255,255,.09);color:#fff}}
+.searchwrap{{position:relative}}
+.search{{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:10px 18px;min-width:290px;background:var(--soft);transition:.2s}}
+.search:focus-within{{border-color:var(--brand2);background:#fff;box-shadow:0 0 0 4px rgba(15,107,79,.08)}}
+.search input{{border:0;background:transparent;outline:0;font:inherit;font-size:14px;width:100%;color:var(--ink)}}
+.mainnav{{background:var(--brand);position:sticky;top:0;z-index:30;box-shadow:0 2px 10px rgba(0,0,0,.08)}}
+.mainnav .wrap{{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}}
+.mainnav .wrap::-webkit-scrollbar{{display:none}}
+.mainnav a{{color:#e8f0ec;font-size:14px;font-weight:600;padding:14px 17px;white-space:nowrap;border-bottom:3px solid transparent;transition:.15s}}
+.mainnav a:hover{{background:rgba(255,255,255,.1);color:#fff}}
+.mainnav a.on{{background:rgba(255,255,255,.14);color:#fff;border-bottom-color:#ffd166}}
 .ticker{{background:var(--soft);border-bottom:1px solid var(--line);overflow:hidden}}
-.ticker .wrap{{display:flex;align-items:center;gap:14px;height:42px}}
-.ticker .lbl{{background:var(--red);color:#fff;font-size:12.5px;font-weight:700;padding:4px 12px;border-radius:4px;flex:0 0 auto}}
-.ticker .track{{display:flex;gap:12px;align-items:center;white-space:nowrap;overflow:hidden;font-size:13.5px;color:#374151}}
+.ticker .wrap{{display:flex;align-items:center;gap:14px;height:44px}}
+.ticker .lbl{{background:var(--red);color:#fff;font-size:12.5px;font-weight:700;padding:5px 13px;border-radius:5px;flex:0 0 auto;animation:pulse 2.4s ease-in-out infinite}}
+@keyframes pulse{{0%,100%{{opacity:1}}50%{{opacity:.72}}}}
+.ticker .track{{display:flex;gap:14px;align-items:center;white-space:nowrap;overflow:hidden;font-size:13.5px;color:#374151}}
 .ticker .dot{{color:#bbb}}
-
-.layout{{display:grid;grid-template-columns:1fr 330px;gap:26px;padding:24px 0 10px}}
-.hero{{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}}
-.hero .thumb img{{width:100%;height:400px;object-fit:cover}}
-.hero-body{{padding:18px 20px 20px}}
-.hero h2{{font-size:31px;line-height:1.42;margin:10px 0 8px;font-weight:800;letter-spacing:-.3px}}
-.hero p{{margin:0 0 12px;color:#4b5563;font-size:14.5px}}
-.cat{{display:inline-block;font-size:11.5px;font-weight:700;color:var(--brand2);background:#e8f2ee;padding:3px 10px;border-radius:4px}}
+.layout{{display:grid;grid-template-columns:1fr 340px;gap:28px;padding:26px 0 8px}}
+.hero{{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 2px 14px rgba(17,24,39,.05)}}
+.hero .thumb img{{width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;display:block}}
+.hero:hover .thumb img{{transform:scale(1.015)}}
+.hero-body{{padding:20px 22px 22px}}
+.hero h2{{font-size:33px;line-height:1.4;margin:10px 0 10px;font-weight:800;letter-spacing:-.4px}}
+.hero p{{margin:0 0 14px;color:#4b5563;font-size:15px}}
+.cat{{display:inline-block;font-size:11.5px;font-weight:700;color:var(--brand2);background:#e8f2ee;padding:3px 11px;border-radius:5px}}
+.cat.big{{font-size:12.5px;padding:5px 13px}}
 .meta{{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}}
 .meta i{{font-style:normal;opacity:.45}}
-.two{{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}}
-.card{{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;display:flex;flex-direction:column}}
-.card .thumb img{{width:100%;height:178px;object-fit:cover}}
-.card .body{{padding:13px 14px 14px;display:flex;flex-direction:column;gap:8px;flex:1}}
-.card h3{{font-size:16px;line-height:1.55;margin:0;font-weight:700}}
+.share{{display:flex;gap:8px;margin-top:10px;opacity:0;transition:.2s}}
+.card:hover .share,.hero:hover .share{{opacity:1}}
+.share a,.share button{{font-size:11.5px;color:var(--muted);border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 11px;cursor:pointer;transition:.15s}}
+.share a:hover,.share button:hover{{color:var(--brand);border-color:var(--brand2)}}
+.two{{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}}
+.card{{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;display:flex;flex-direction:column;transition:.2s}}
+.card:hover{{box-shadow:0 8px 24px rgba(17,24,39,.09);transform:translateY(-2px)}}
+.card .thumb img{{width:100%;aspect-ratio:16/9;height:auto;object-fit:cover;display:block}}
+.card .thumb.noimg{{display:block;height:0}}
+.card .body{{padding:14px 15px 15px;display:flex;flex-direction:column;gap:9px;flex:1}}
+.card h3{{font-size:16.5px;line-height:1.55;margin:0;font-weight:700}}
 .card h3 a:hover,.hero h2 a:hover{{color:var(--brand2)}}
 .card .meta{{margin-top:auto}}
-aside .box{{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px}}
-aside h2{{font-size:16px;margin:0 0 12px;font-weight:800;border-right:4px solid var(--red);padding-right:9px}}
-.most{{list-style:none;margin:0;padding:0;counter-reset:m}}
-.most li{{display:flex;gap:11px;padding:11px 0;border-bottom:1px dashed var(--line);font-size:14px;font-weight:600;line-height:1.5}}
-.most li:last-child{{border:0}}
-.most .n{{color:var(--red);font-weight:800;font-size:17px;line-height:1.2;flex:0 0 auto;min-width:18px}}
+aside .box{{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:20px;background:#fff}}
+aside h2{{font-size:16px;margin:0 0 14px;font-weight:800;border-right:4px solid var(--red);padding-right:10px}}
+.most{{list-style:none;margin:0;padding:0}}
+.most li{{display:flex;gap:12px;padding:12px 0;border-bottom:1px dashed var(--line);font-size:14px;font-weight:600;line-height:1.55}}
+.most li:last-child{{border:0;padding-bottom:0}}
+.most .n{{color:var(--red);font-weight:800;font-size:18px;line-height:1.2;flex:0 0 auto;min-width:18px}}
 .about p{{margin:0;font-size:13px;color:#4b5563}}
-.block{{padding:6px 0 4px}}
-.block-head{{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid var(--line);padding-bottom:8px;margin:22px 0 16px;position:relative}}
-.block-head:after{{content:"";position:absolute;right:0;bottom:-2px;width:110px;height:3px;background:var(--c);border-radius:2px}}
-.block-head h2{{font-size:19px;margin:0;font-weight:800}}
-.more{{font-size:12.5px;color:var(--brand2);font-weight:700}}
-.grid4{{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}}
-.more-list{{list-style:none;margin:6px 0 0;padding:0}}
-.more-list li{{padding:12px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;font-size:15px;font-weight:600}}
+.credit{{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line);font-size:13px;color:var(--ink)}}
+.credit b{{color:var(--brand);font-weight:800}}
+.block{{padding:4px 0}}
+.block-head{{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid var(--line);padding-bottom:9px;margin:28px 0 18px;position:relative}}
+.block-head:after{{content:"";position:absolute;right:0;bottom:-2px;width:120px;height:3px;background:var(--c);border-radius:2px}}
+.block-head h2{{font-size:20px;margin:0;font-weight:800}}
+.count{{font-size:12px;color:var(--muted);background:var(--soft);padding:3px 11px;border-radius:999px}}
+.grid4{{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}}
+.grid4 .card:nth-child(n+5){{display:none}}
+.block.open .grid4 .card{{display:flex}}
+.more-btn{{display:block;margin:18px auto 0;border:1px solid var(--line);background:#fff;color:var(--brand);font-weight:700;font-size:13.5px;padding:10px 26px;border-radius:999px;cursor:pointer;transition:.15s}}
+.more-btn:hover{{background:var(--brand);color:#fff;border-color:var(--brand)}}
+.more-list{{list-style:none;margin:8px 0 0;padding:0}}
+.more-list li{{padding:13px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:18px;font-size:15px;font-weight:600}}
 .more-list .meta{{flex:0 0 auto}}
-footer{{background:#0d1117;color:#9aa5a0;margin-top:34px;padding:34px 0 26px;font-size:13px}}
-footer .cols{{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}}
-footer h3{{color:#fff;font-size:15px;margin:0 0 8px}}
+footer{{background:#0d1117;color:#9aa5a0;margin-top:38px;padding:36px 0 26px;font-size:13px}}
+footer .cols{{display:flex;justify-content:space-between;gap:26px;flex-wrap:wrap}}
+footer h3{{color:#fff;font-size:15px;margin:0 0 9px}}
 footer a:hover{{color:#fff}}
-.copy{{border-top:1px solid #232a26;margin-top:22px;padding-top:16px;font-size:12px;color:#7d8781}}
-@media(max-width:1000px){{.layout{{grid-template-columns:1fr}}.grid4{{grid-template-columns:1fr 1fr}}.hero h2{{font-size:25px}}.wordmark{{font-size:24px}}}}
-@media(max-width:620px){{.two,.grid4{{grid-template-columns:1fr}}.search{{display:none}}.topbar .wrap{{font-size:11.5px}}}}
+.copy{{border-top:1px solid #232a26;margin-top:24px;padding-top:16px;font-size:12px;color:#7d8781;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}}
+.toTop{{position:fixed;left:22px;bottom:22px;width:44px;height:44px;border-radius:50%;background:var(--brand);color:#fff;border:0;font-size:18px;cursor:pointer;display:none;place-items:center;box-shadow:0 8px 20px rgba(11,79,58,.35);z-index:40}}
+.toTop.show{{display:grid}}
+.hide{{display:none !important}}
+@media(max-width:1040px){{.layout{{grid-template-columns:1fr}}.grid4{{grid-template-columns:1fr 1fr}}.hero h2{{font-size:26px}}.hero .thumb img{{max-height:300px}}.search{{min-width:0}}}}
+@media(max-width:640px){{.two,.grid4{{grid-template-columns:1fr}}.search{{display:none}}.wordmark{{font-size:25px}}.logo{{width:50px;height:50px;font-size:26px}}.hero h2{{font-size:22px}}.more-list li{{flex-direction:column;gap:4px}}}}
 </style>
 </head>
 <body>
 <div class="topbar"><div class="wrap"><div>{fmt_ar(now)}</div><div>آخر تحديث <b>{fmt_time_ar(now)}</b> · تحديث تلقائي كل 3 ساعات</div></div></div>
 <header class="masthead"><div class="wrap">
   <div class="brand"><div class="logo">ت</div><div><div class="wordmark">أخبار التعليم</div><div class="tagline">كل أخبار وزارة التربية والتعليم في مكان واحد</div></div></div>
-  <div class="search">🔍 ابحث في الأخبار</div>
+  <div class="searchwrap"><div class="search">🔍<input id="q" type="search" placeholder="ابحث في الأخبار" aria-label="ابحث"></div></div>
 </div></header>
-<nav class="mainnav"><div class="wrap"><a href="#">الرئيسية</a>{nav}</div></nav>
+<nav class="mainnav"><div class="wrap"><a href="#" data-cat="__all" class="on">الرئيسية</a>{nav}</div></nav>
 <div class="ticker"><div class="wrap"><span class="lbl">عاجل</span><div class="track">{ticker_items}</div></div></div>
 <main class="wrap">
-  <div class="layout">
+  <div class="layout" id="top">
     <div>
       {hero_html}
       <div class="two">{second_html}</div>
     </div>
     <aside>
       <div class="box"><h2>الأكثر قراءة</h2><ol class="most">{most_html}</ol></div>
-      <div class="box about"><h2>عن الموقع</h2><p>صفحة تجميع تلقائي لأخبار وزارة التربية والتعليم من الصحف والمواقع المصرية. تُحدَّث كل 3 ساعات دون تدخل.</p></div>
+      <div class="box about"><h2>عن الموقع</h2><p>صفحة تجميع تلقائي لأخبار وزارة التربية والتعليم من الصحف والمواقع المصرية. تُحدَّث كل 3 ساعات دون تدخل.</p>
+      <div class="credit">برعاية وتطوير: <b>{CREDIT}</b></div></div>
     </aside>
   </div>
   {blocks}
-  <section class="block"><div class="block-head" style="--c:#374151"><h2>المزيد من الأخبار</h2></div>
+  <section class="block" data-cat="__more"><div class="block-head" style="--c:#374151"><h2>المزيد من الأخبار</h2></div>
     <ul class="more-list">{rest_html}</ul></section>
 </main>
 <footer><div class="wrap">
   <div class="cols">
-    <div><h3>أخبار التعليم</h3><div>أخبار وزارة التربية والتعليم المصرية، مجمّعة تلقائياً.</div></div>
+    <div><h3>أخبار التعليم</h3><div>أخبار وزارة التربية والتعليم المصرية، مجمّعة تلقائياً من الصحف والمواقع المصرية.</div></div>
     <div><h3>الأقسام</h3><div>{' · '.join(n for n,_c,_k in CATS)}</div></div>
   </div>
-  <div class="copy">جميع الأخبار ملك لأصحابها، والمصدر مذكور مع كل خبر. الصفحة تجميع آلي فقط.</div>
+  <div class="copy"><span>جميع الأخبار ملك لأصحابها، والمصدر مذكور مع كل خبر. الصفحة تجميع آلي فقط.</span><span>برعاية وتطوير: <b style="color:#fff">{CREDIT}</b></span></div>
 </div></footer>
+<button class="toTop" id="toTop" aria-label="أعلى">↑</button>
+<script>
+(function(){{
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll('.mainnav a'));
+  var blocks = Array.prototype.slice.call(document.querySelectorAll('.block'));
+  var layout = document.querySelector('.layout');
+  var q = document.getElementById('q');
+
+  function setActive(el){{ navLinks.forEach(function(a){{a.classList.toggle('on', a===el);}}); }}
+
+  function filterCat(cat){{
+    blocks.forEach(function(b){{
+      b.classList.toggle('hide', cat!=='__all' && b.dataset.cat!==cat);
+      if(cat!=='__all' && b.dataset.cat===cat){{ b.classList.add('open'); }}
+    }});
+    layout.classList.toggle('hide', cat!=='__all');
+  }}
+
+  navLinks.forEach(function(a){{
+    a.addEventListener('click', function(e){{
+      e.preventDefault();
+      setActive(a);
+      q.value = '';
+      filterCat(a.dataset.cat);
+      if(a.dataset.cat!=='__all'){{
+        var t = document.querySelector('.block[data-cat="'+a.dataset.cat+'"]');
+        if(t) t.scrollIntoView({{behavior:'smooth', block:'start'}});
+      }} else {{
+        window.scrollTo({{top:0, behavior:'smooth'}});
+      }}
+    }});
+  }});
+
+  document.querySelectorAll('.more-btn').forEach(function(btn){{
+    btn.addEventListener('click', function(){{
+      var b = btn.closest('.block');
+      b.classList.toggle('open');
+      btn.textContent = b.classList.contains('open') ? 'أقل' : 'المزيد من أخبار القسم';
+    }});
+  }});
+
+  q.addEventListener('input', function(){{
+    var v = q.value.trim();
+    if(!v){{
+      setActive(navLinks[0]);
+      filterCat('__all');
+      document.querySelectorAll('.card,.hero,.more-list li').forEach(function(c){{c.classList.remove('hide');}});
+      return;
+    }}
+    layout.classList.add('hide');
+    blocks.forEach(function(b){{
+      var any = false;
+      b.querySelectorAll('.card, .more-list li').forEach(function(c){{
+        var hit = (c.dataset.title||'').indexOf(v) > -1;
+        c.classList.toggle('hide', !hit);
+        if(hit) any = true;
+      }});
+      b.classList.remove('hide');
+      if(!any) b.classList.add('hide');
+    }});
+  }});
+
+  document.querySelectorAll('.share .copy').forEach(function(btn){{
+    btn.addEventListener('click', function(){{
+      var link = btn.dataset.link;
+      var done = function(){{ var o = btn.textContent; btn.textContent='تم النسخ'; setTimeout(function(){{btn.textContent=o;}},1500); }};
+      if(navigator.clipboard) navigator.clipboard.writeText(link).then(done, done); else done();
+    }});
+  }});
+
+  function fromHash(){{
+    var h = decodeURIComponent(location.hash||'').replace('#','');
+    var el = navLinks.filter(function(a){{ return a.dataset.cat && ('cat-'+a.dataset.cat)===h; }})[0];
+    if(el){{ setActive(el); filterCat(el.dataset.cat); }}
+  }}
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+
+  var tt = document.getElementById('toTop');
+  window.addEventListener('scroll', function(){{ tt.classList.toggle('show', window.scrollY > 600); }});
+  tt.addEventListener('click', function(){{ window.scrollTo({{top:0,behavior:'smooth'}}); }});
+}})();
+</script>
 </body></html>"""
-    open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(doc)
-    print("built:", len(items), "items | hero:", hero["title"][:60])
+    open(out, "w", encoding="utf-8").write(doc)
+    print("built:", len(items), "items | hero:", hero["title"][:55])
 
 if __name__ == "__main__":
     main()
