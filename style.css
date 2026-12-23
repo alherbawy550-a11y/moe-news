@@ -338,3 +338,7 @@ footer{background:#070810;border-top:1px solid var(--line);color:var(--muted)}
 .share a.si:hover,.share button.si:hover{background:var(--grad);border-color:transparent;color:#fff}
 .js .rv{opacity:1!important;transform:none!important}
 .layout{grid-template-columns:1fr 320px!important}
+
+/* mobile guard: the override above forces a 2-column layout with !important,
+   which beat the base media query and squeezed the page to 182px at 390px wide */
+@media(max-width:1040px){.layout{grid-template-columns:1fr!important}}
