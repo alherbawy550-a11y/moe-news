@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Collect Egyptian Ministry of Education news with images (Bing News RSS)."""
-import urllib.parse, urllib.request, subprocess, json, os, re, html
+import urllib.parse, urllib.request, subprocess, json, os, re, html, datetime, email.utils
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "news.json")
+MAX_AGE_DAYS = 7
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
 QUERIES = [
@@ -37,7 +38,7 @@ TOPIC = ["تعليم", "مدرس", "طالب", "طلاب", "امتحان", "مع
 # A ministry news site never carries crime, accident or court stories.
 BLOCK_RE = re.compile(
     r"(?<![\w])(?:ال)?(?:"
-    r"جريم|قتل|اعتداء|حادث|وفاة|وفيات|مصرع|ضبط|حبس|تحرش|جثة|جثث|انتحار|مشاجر|سرق"
+    r"جريم|قتل|اعتداء|حادث|وفاة|وفيات|مصرع|ضبط|حبس|تحرش|جثة|جثث|انتحار|مشاجر|سرق|مشنق|أجساد|جنايات|محكمة"
     r")\w*")
 
 # A real education keyword has to be in the title, not just any loose substring.
@@ -65,7 +66,7 @@ def real_link(bing):
 
 def main():
     seen, rows = set(), []
-    dropped_blocked = dropped_topic = dropped_foreign = 0
+    dropped_blocked = dropped_topic = dropped_foreign = dropped_stale = 0
     for q in QUERIES:
         xml = fetch(q)
         for it in re.findall(r"<item>(.*?)</item>", xml, re.S):
@@ -100,6 +101,17 @@ def main():
             if not any(k in clean_title for k in EDU):
                 dropped_topic += 1
                 continue
+            if pub:
+                try:
+                    pubdt = email.utils.parsedate_to_datetime(pub.group(1))
+                except Exception:
+                    pubdt = None
+                if pubdt is not None:
+                    if pubdt.tzinfo is None:
+                        pubdt = pubdt.replace(tzinfo=datetime.timezone.utc)
+                    if (datetime.datetime.now(datetime.timezone.utc) - pubdt) > datetime.timedelta(days=MAX_AGE_DAYS):
+                        dropped_stale += 1
+                        continue
             seen.add(key)
             rows.append({"title": title, "source": source or domain, "link": link,
                          "excerpt": desc, "pub": pub.group(1) if pub else "", "image": img})
@@ -111,8 +123,8 @@ def main():
         json.dump(rows, f, ensure_ascii=False, indent=1)
     os.replace(tmp, OUT)
     print("items:", len(rows), "with image:", sum(1 for r in rows if r["image"]),
-          "| dropped: blocked=%d off-topic=%d foreign=%d"
-          % (dropped_blocked, dropped_topic, dropped_foreign))
+          "| dropped: blocked=%d off-topic=%d foreign=%d stale=%d"
+          % (dropped_blocked, dropped_topic, dropped_foreign, dropped_stale))
 
 if __name__ == "__main__":
     main()
